@@ -10,7 +10,7 @@
 - **架构、配置、构建与排障：** [维护指南](docs/guide.md)。
 - **用户流程：** `README.md` / `README.en.md`；macOS 见 `docs/macos-usage.md`。**版本历史：** `CHANGELOG.md`。
 - **ffmpeg 许可与源码义务：** `THIRD-PARTY-NOTICES.md`、`build/ffmpeg/README.md`、[ADR 0007](docs/adr/0007-bundled-ffmpeg.md)、[ADR 0010](docs/adr/0010-source-built-ffmpeg.md)。
-- **关键决策：** [ADR 0008](docs/adr/0008-target-attribution.md) 归属语义、[ADR 0009](docs/adr/0009-user-scoped-windows-runtime.md) 与 [ADR 0016](docs/adr/0016-windows-terminal-reuse.md) Windows 启动/终端复用、[ADR 0011](docs/adr/0011-single-main-surface-ui.md) UI、[ADR 0012](docs/adr/0012-per-appid-download-layout.md) 下载目录、[ADR 0013](docs/adr/0013-live-stream-recording.md) 直播录制、[ADR 0014](docs/adr/0014-purple-flat-ui-and-readable-names.md) 紫色扁平化 UI 与可读名称、[ADR 0015](docs/adr/0015-two-dir-layout-config-json-and-bounded-logs.md) 两目录分离/单一 `config.json`/三层有界日志。
+- **关键决策：** [ADR 0008](docs/adr/0008-target-attribution.md) 归属语义、[ADR 0009](docs/adr/0009-user-scoped-windows-runtime.md) 与 [ADR 0016](docs/adr/0016-windows-terminal-reuse.md) Windows 启动/终端复用、[ADR 0011](docs/adr/0011-single-main-surface-ui.md) UI、[ADR 0012](docs/adr/0012-per-appid-download-layout.md) 下载目录、[ADR 0013](docs/adr/0013-live-stream-recording.md) 直播录制、[ADR 0014](docs/adr/0014-purple-flat-ui-and-readable-names.md) 紫色扁平化 UI 与可读名称、[ADR 0015](docs/adr/0015-two-dir-layout-config-json-and-bounded-logs.md) 两目录分离/单一 `config.json`/三层有界日志、[ADR 0017](docs/adr/0017-github-actions-release-pipeline.md) GitHub Actions 自动发版。
 - **代码入口：** `main.go`、`internal/app/`（运行时）、`internal/config/`（两级选址与 `config.json`）、`internal/logging/`（有界轮转日志）、`internal/tui/`（TUI）、`internal/interceptor/`（嗅探）、`internal/miniprogram/`（目标与候选）、`internal/minidownload/`（下载）、`internal/certificate/`（证书）、`internal/system/`（终端/代理/进程）、`third_party/echo/`（代理库 patch）。
 
 ## Agent skills
@@ -33,6 +33,6 @@
 - Go 修改后运行 `go test -count=1 ./...`、`go vet ./...`；修改 `third_party/echo/` 后加跑 `go test -count=1 github.com/ltaoo/echo/...`。
 - Windows 分发改动后运行 `cmd /c build\windows\build.bat windows`；包内只可有 `README.md`、`wx-mini-video.exe`、`data/`（空目录）、`ffmpeg\ffmpeg.exe`、`ffmpeg\LICENSE.txt`、`THIRD-PARTY-NOTICES.md`。
 - macOS 分发改动后运行 `go run ./build/macos` 和 `python3 build/macos/verify-macos.py`。
-- 修改 `build/` 后运行 `python -B -m unittest discover -s build/macos -p "test_*.py"` 与 `python -B -m unittest discover -s build/ffmpeg -p "test_*.py"`；三架构 ffmpeg 自建按 `build/ffmpeg/README.md`。
+- 修改 `build/` 后运行 `python -B -m unittest discover -s build/macos -p "test_*.py"`、`python -B -m unittest discover -s build/ffmpeg -p "test_*.py"` 与 `python -B -m unittest discover -s build/release -p "test_*.py"`；三架构 ffmpeg 自建按 `build/ffmpeg/README.md`。
 - 文档改动至少运行 `git diff --check`。
 - 每次完成修改后提交 Git；除非用户明确要求，不推送远程仓库。

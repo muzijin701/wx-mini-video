@@ -1,0 +1,270 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '已存在的发布标签（例如 v0.3.1）'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: '1'
+
+jobs:
+  guard:
+    name: 前置校验
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - name: 解析目标标签
+        id: resolve
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+          if [ -z "$TAG" ]; then
+            echo "错误: 缺少发布标签" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ steps.resolve.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: 运行发布工具单测并校验仓库一致性
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          python3 -B -m unittest discover -s build/release -p "test_*.py"
+          python3 -B build/release/release_tool.py guard --root . --tag "$TAG"
+
+      - name: 检查是否已存在公开 Release（禁止覆盖）
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          if OUT=$(gh release view "$TAG" --json isDraft --jq '.isDraft' 2>/dev/null); then
+            if [ "$OUT" = "false" ]; then
+              echo "错误: Release $TAG 已公开发布，禁止覆盖" >&2
+              exit 1
+            fi
+            echo "检测到同名草稿 Release，将在 publish 阶段重新创建"
+          fi
+
+  build-windows:
+    name: Windows · amd64
+    needs: guard
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.guard.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.27.2'
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: 运行全量测试与静态检查
+        shell: pwsh
+        run: |
+          go test -count=1 ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -count=1 github.com/ltaoo/echo/...
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s build/macos -p "test_*.py"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s build/ffmpeg -p "test_*.py"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B -m unittest discover -s build/release -p "test_*.py"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: 拉取并校验基线自建 ffmpeg（Windows）
+        shell: pwsh
+        run: |
+          $ffmpegDir = Join-Path $env:RUNNER_TEMP "wxmv-ffmpeg-win"
+          python -B build/release/release_tool.py fetch-ffmpeg --root . --platform windows --out-dir $ffmpegDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "WXMV_FFMPEG_DIR=$ffmpegDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: 构建并校验 Windows 完整包
+        shell: pwsh
+        run: |
+          cmd /c build\windows\build.bat windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-windows-amd64
+          path: dist/wx-mini-video-windows-amd64.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  build-macos:
+    name: macOS · ${{ matrix.arch }}
+    needs: guard
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            arch: amd64
+          - runner: macos-15
+            arch: arm64
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.guard.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.27.2'
+
+      - name: 核对原生环境
+        run: |
+          sw_vers
+          uname -m
+          go version
+          test "$(go env GOOS)" = darwin
+          test "$(go env GOARCH)" = '${{ matrix.arch }}'
+
+      - name: 原生测试与静态检查
+        run: |
+          go test -count=1 -timeout=10m ./...
+          go vet ./...
+          go test -count=1 github.com/ltaoo/echo/...
+          python3 -B -m unittest discover -s build/macos -p "test_*.py"
+          python3 -B -m unittest discover -s build/ffmpeg -p "test_*.py"
+          python3 -B -m unittest discover -s build/release -p "test_*.py"
+
+      - name: 真实命令与受管 ffmpeg 验证
+        env:
+          WX_MINI_VIDEO_MACOS_INTEGRATION: '1'
+        run: go test -v -count=1 -timeout=10m -run '^TestDarwin' ./internal/system ./internal/certificate ./internal/minidownload
+
+      - name: 拉取并校验基线自建 ffmpeg（macOS）
+        run: |
+          FFMPEG_DIR="$RUNNER_TEMP/wxmv-ffmpeg-mac"
+          python3 -B build/release/release_tool.py fetch-ffmpeg --root . --platform macos --out-dir "$FFMPEG_DIR"
+          echo "WXMV_FFMPEG_DIR=$FFMPEG_DIR" >> "$GITHUB_ENV"
+
+      - name: 构建并完整验证 macOS 通用便携包
+        run: |
+          go run ./build/macos
+          python3 build/macos/verify-macos.py
+
+      - name: 上传 macOS 通用完整包（仅 arm64 作业上传一次）
+        if: matrix.arch == 'arm64'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-macos-universal
+          path: dist/wx-mini-video-macos-universal-unsigned.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: 汇总并发布 Release
+    needs: [guard, build-windows, build-macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.guard.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+
+      - name: 收集完整包、拉取对应源码并生成 SHA256SUMS.txt
+        env:
+          TAG: ${{ needs.guard.outputs.tag }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          mkdir -p release-files
+          cp release-artifacts/release-windows-amd64/wx-mini-video-windows-amd64.zip release-files/
+          cp release-artifacts/release-macos-universal/wx-mini-video-macos-universal-unsigned.zip release-files/
+          python3 -B build/release/release_tool.py fetch-sources --root . --out-dir release-files
+          python3 -B build/release/release_tool.py write-sha256sums --dir release-files
+          python3 -B build/release/release_tool.py render-notes --root . --tag "$TAG" --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL" --out release-notes.md
+          ls -lh release-files
+
+      - name: 生成构建溯源证明
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release-files/*
+
+      - name: 发布 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.guard.outputs.tag }}
+        run: |
+          if OUT=$(gh release view "$TAG" --json isDraft --jq '.isDraft' 2>/dev/null); then
+            if [ "$OUT" = "false" ]; then
+              echo "错误: Release $TAG 已公开发布，禁止覆盖" >&2
+              exit 1
+            fi
+            gh release delete "$TAG" --yes
+          fi
+          gh release create "$TAG" release-files/* \
+            --title "wx-mini-video $TAG" \
+            --notes-file release-notes.md \
+            --verify-tag
+
+      - name: 校验公网对应源码入口与摘要
+        run: |
+          for attempt in 1 2 3; do
+            if python3 -B build/ffmpeg/verify-release-sources.py; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "等待 Release 附件生效后重试 ($attempt/3)..."
+              sleep 5
+            fi
+          done
+          exit 1

@@ -1,6 +1,6 @@
 # 从官方源码自行构建 ffmpeg，归档完整构建材料
 
-状态：2026-10-25 已实施；Windows amd64 本地构建、macOS Intel 与 Apple Silicon Actions 构建均通过十二项实际合并验证，对应源码归档已随 v0.1.9 Release 提供。修订 [ADR 0007](0007-bundled-ffmpeg.md) 的第三方二进制选型，完整包与自动下载兜底体验保持不变。
+状态：2026-10-25 已实施；Windows amd64 本地构建、macOS Intel 与 Apple Silicon Actions 构建均通过十二项实际合并验证，对应源码归档已随 v0.1.9 Release 提供。修订 [ADR 0007](0007-bundled-ffmpeg.md) 的第三方二进制选型，完整包与自动下载兜底体验保持不变。后续 GitHub Actions 自动发版中对基线自建 `ffmpeg` 与对应源码的强校验复用约定见 [ADR 0017](0017-github-actions-release-pipeline.md)。
 
 ## 原因
 

@@ -1,0 +1,41 @@
+{
+  "baseline_tag": "v0.3.0",
+  "repository": "MuZiJin701/wx-mini-video",
+  "windows": {
+    "archive": "wx-mini-video-windows-amd64.zip",
+    "files": {
+      "ffmpeg/ffmpeg.exe": {
+        "output": "ffmpeg.exe",
+        "sha256": "28ac632a227f7797197c44d0a3a2d43b8b97972594d5b77ec26d541cc1a17bdd"
+      },
+      "ffmpeg/LICENSE.txt": {
+        "output": "LICENSE.txt",
+        "sha256": "b02ceb5720b12ec96cd415fa47fe0398d53d62dc2e3657a7a81896160d14a1cd"
+      }
+    }
+  },
+  "macos": {
+    "archive": "wx-mini-video-macos-universal-unsigned.zip",
+    "files": {
+      "wx-mini-video-macos/ffmpeg/ffmpeg-amd64": {
+        "output": "ffmpeg-amd64",
+        "sha256": "a5be5105d84494c7e0a369a03dd5734ad940318d809f9b0a456b990daec3180a",
+        "executable": true
+      },
+      "wx-mini-video-macos/ffmpeg/ffmpeg-arm64": {
+        "output": "ffmpeg-arm64",
+        "sha256": "73190b699607d053d009492efeba7926a2280c7802549b08618599516488224e",
+        "executable": true
+      },
+      "wx-mini-video-macos/ffmpeg/LICENSE.txt": {
+        "output": "LICENSE.txt",
+        "sha256": "819cf9209f0a3de97ad39f7108787dd430ef126ebb453dafa216ebb9b70850d7"
+      }
+    }
+  },
+  "corresponding_sources": {
+    "windows-amd64": "corresponding-source-windows-amd64.tar.gz",
+    "darwin-amd64": "corresponding-source-darwin-amd64.tar.gz",
+    "darwin-arm64": "corresponding-source-darwin-arm64.tar.gz"
+  }
+}

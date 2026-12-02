@@ -22,7 +22,8 @@
 | `third_party/echo/` | 本地 patch 的 Echo 代理库（MITM listener 回收） |
 | `build/windows/` | `build.bat`、Windows ffmpeg 获取、包校验与 `.syso` 图标资源生成（`genicon/`） |
 | `build/macos/` | macOS 通用包构建、`Info.plist`、权限、`sign-macos.sh` 与 `verify-macos.py` |
-| `build/ffmpeg/` | 固定源码自建 LGPLv3 ffmpeg 脚本、样片验证与 `verify-release-sources.py` |
+| `build/ffmpeg/` | 固定源码自建 LGPLv3 ffmpeg 脚本、样片验证、`release-ffmpeg-baseline.json` 与 `verify-release-sources.py` |
+| `build/release/`、`.github/workflows/release.yml` | tag 驱动自动发版：前置一致性和防覆盖校验、基线自建 ffmpeg 与对应源码搬运校验、`SHA256SUMS.txt`、溯源证明与中文说明渲染 |
 
 核心边界遵循已记录的 ADR：
 
@@ -82,8 +83,18 @@ go vet ./...
 go test -count=1 github.com/ltaoo/echo/...
 python -B -m unittest discover -s build/macos -p "test_*.py"
 python -B -m unittest discover -s build/ffmpeg -p "test_*.py"
+python -B -m unittest discover -s build/release -p "test_*.py"
 git diff --check
 ```
+
+### 自动发布（推荐，见 [ADR 0017](adr/0017-github-actions-release-pipeline.md)）
+
+1. 在本地完成代码验证后，确认新版本号（如 `v0.3.1`），同步更新 `main.go` 的 `AppVer`、`CHANGELOG.md`（添加 `## v0.3.1` 章节）、`build/ffmpeg/ffmpeg-corresponding-sources.json` 的 `source_url`，以及 `README.md`、`README.en.md`、`docs/macos-usage.md` 中的下载链接；
+2. 可先运行 `python -B build/release/release_tool.py guard --root . --tag v0.3.1` 自检，再提交推送 `main`；
+3. 获得授权后创建并推送 `v0.3.1` 标签，`.github/workflows/release.yml` 会自动执行前置校验、拉取并强校验 `build/ffmpeg/release-ffmpeg-baseline.json` 中的基线自建 `ffmpeg`、运行 Windows + macOS 双架构测试与打包校验、搬运三份对应源码并生成 `SHA256SUMS.txt`、生成构建溯源证明、从 `CHANGELOG.md` 渲染中文 Release Notes 并公开发布，最后自动运行 `verify-release-sources.py`（严格禁止覆盖已公开发布的 Release）。
+4. 发布成功后按需同步 `muzijin701/scoop-bucket` 与 `muzijin701/homebrew-tap`。
+
+### 本地手工构建（离线或排障用）
 
 Windows 与 macOS 各只发布一个完整包；正式自建随包 ffmpeg 通过 `WXMV_FFMPEG_DIR` 传入（未设置时构建脚本会联网下载第三方预编译包，仅作兜底）：
 
