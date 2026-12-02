@@ -36,12 +36,14 @@ After installation, launch from your terminal using `wx-mini-video` or the short
 
 | Your computer | File to download |
 | --- | --- |
-| 64-bit Windows | [Complete Windows package](https://github.com/muzijin701/wx-mini-video/releases/download/v0.2.1/wx-mini-video-windows-amd64.zip) |
-| macOS 13 or later, Intel or Apple Silicon | [Universal Mac package (test build)](https://github.com/muzijin701/wx-mini-video/releases/download/v0.2.1/wx-mini-video-macos-universal-unsigned.zip) |
+| 64-bit Windows | [Complete Windows package](https://github.com/muzijin701/wx-mini-video/releases/download/v0.3.0/wx-mini-video-windows-amd64.zip) |
+| macOS 13 or later, Intel or Apple Silicon | [Universal Mac package (test build)](https://github.com/muzijin701/wx-mini-video/releases/download/v0.3.0/wx-mini-video-macos-universal-unsigned.zip) |
 
 **Extract the whole ZIP before running the app.** The tools needed to merge media are included; no separate installation is needed.
 
 The Mac version is still a test build and may be blocked on first launch. See the [Mac instructions (Chinese)](https://github.com/muzijin701/wx-mini-video/blob/main/docs/macos-usage.md).
+
+**Upgrading from v0.2.1 or earlier.** Back up your old configuration and downloads. The old YAML file, appearance settings, download directory, and root CA require manual handling. After the first launch, reapply your settings in the new `config.json` and follow the prompts to trust the new local root CA.
 
 ## Get started in 4 steps
 

@@ -2,6 +2,13 @@
 
 使用说明见 [README.md](README.md)，英文说明见 [README.en.md](README.en.md)，构建与发布流程见 [docs/guide.md](docs/guide.md)。
 
+## v0.3.0 · 2026-12-02
+
+- **破坏性变更。** 配置统一为数据目录下的 `config.json`，外观设置也保存到同一文件。旧 YAML 配置、`WX_MINI_VIDEO_CONFIG`、`downloads/ui.json`、旧下载目录和旧 CA 均不会自动迁移。升级前备份旧配置和下载，首次启动后重填自定义设置，并按提示重新信任本机根证书。
+- 完整 ZIP 解压后默认使用程序旁的 `data/`。Scoop、Homebrew 与一键脚本安装版统一使用 `~/.wx-mini-video/`，后续升级保留目录内的配置、下载、日志和证书。
+- 运行日志自动轮转，`--debug` 单独保存脱敏嗅探记录，ffmpeg 失败日志仅保留最近 20 份。
+- 安装后可用 `wx-mini-video` 或 `wxmv` 启动。Windows 命令行启动时复用当前终端和窗口尺寸，双击落入独占传统控制台时才尝试转交 Windows Terminal。
+
 ## v0.2.1 · 2026-11-26
 
 依据 [ADR 0014](docs/adr/0014-purple-flat-ui-and-readable-names.md) 完成视觉重构、图标渲染优化、工作区精简与可读命名升级：
