@@ -1,4 +1,4 @@
-# 校验 Windows 发布包条目集合，并检查随包 ffmpeg、许可与第三方声明。
+﻿# 校验 Windows 发布包条目集合，并检查随包 ffmpeg、许可与第三方声明。
 param(
     [Parameter(Mandatory = $true)]
     [string]$ZipPath
@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $expected = @(
     'README.md',
     'wx-mini-video.exe',
-    'wx-mini-video.yaml',
+    'data',
     'ffmpeg/ffmpeg.exe',
     'ffmpeg/LICENSE.txt',
     'THIRD-PARTY-NOTICES.md'
@@ -40,6 +40,11 @@ try {
     $expectedSorted = @($expected | Sort-Object -Unique)
     if ($actual.Count -ne $expectedSorted.Count -or (Compare-Object -ReferenceObject $expectedSorted -DifferenceObject $actual)) {
         throw "Unexpected package contents. Expected: $($expectedSorted -join ', '); actual: $($actual -join ', ')"
+    }
+
+    $dataEntry = $entries['data']
+    if (-not $dataEntry -or -not $dataEntry.FullName.Replace('\', '/').Equals('data/') -or $dataEntry.Length -ne 0) {
+        throw "data/ 必须是空目录条目"
     }
 
     $ffmpeg = $entries['ffmpeg/ffmpeg.exe']

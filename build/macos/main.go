@@ -86,7 +86,7 @@ func build() error {
 	if err := os.WriteFile(filepath.Join(app, "Info.plist"), []byte(infoPlist(string(version[1]))), 0o644); err != nil {
 		return err
 	}
-	for src, dst := range map[string]string{"docs/macos-usage.md": "README.md", "internal/config/config.template.yaml": "wx-mini-video.yaml"} {
+	for src, dst := range map[string]string{"docs/macos-usage.md": "README.md"} {
 		data, err := os.ReadFile(filepath.Join(root, src))
 		if err != nil {
 			return err
@@ -94,6 +94,9 @@ func build() error {
 		if err := os.WriteFile(filepath.Join(dist, dst), data, 0o644); err != nil {
 			return err
 		}
+	}
+	if err := os.MkdirAll(filepath.Join(dist, "data"), 0o755); err != nil {
+		return err
 	}
 	if err := prepareBundledFFmpeg(root, dist); err != nil {
 		return err
@@ -380,13 +383,19 @@ func writePackage(root, path string) (err error) {
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
 	archive := zip.NewWriter(file)
+	// Ship an empty data/ directory so unpacked release archives start in portable mode.
+	dataHeader := &zip.FileHeader{Name: "wx-mini-video-macos/data/", Method: zip.Store}
+	dataHeader.SetMode(os.ModeDir | 0o755)
+	if _, err := archive.CreateHeader(dataHeader); err != nil {
+		archive.Close()
+		return err
+	}
 	// An allowlist keeps existing downloads, private keys and local files out of builds.
 	entries := []struct {
 		name string
 		mode os.FileMode
 	}{
 		{"README.md", 0o644},
-		{"wx-mini-video.yaml", 0o644},
 		{"THIRD-PARTY-NOTICES.md", 0o644},
 		{"wx-mini-video.app/Contents/Info.plist", 0o644},
 		{"wx-mini-video.app/Contents/MacOS/wx-mini-video", 0o755},

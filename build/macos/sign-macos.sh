@@ -33,7 +33,7 @@ spctl --assess --type execute --verbose "$APP"
 mkdir "$WORK/wx-mini-video-macos"
 ditto "$APP" "$WORK/wx-mini-video-macos/wx-mini-video.app"
 cp "$ROOT/docs/macos-usage.md" "$WORK/wx-mini-video-macos/README.md"
-cp "$ROOT/internal/config/config.template.yaml" "$WORK/wx-mini-video-macos/wx-mini-video.yaml"
+mkdir "$WORK/wx-mini-video-macos/data"
 mkdir "$WORK/wx-mini-video-macos/ffmpeg"
 for item in ffmpeg/ffmpeg-amd64 ffmpeg/ffmpeg-arm64 ffmpeg/LICENSE.txt; do
     ditto "$PACKAGE/$item" "$WORK/wx-mini-video-macos/$item"

@@ -3,12 +3,15 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/MuZiJin701/wx-mini-video/internal/config"
 	"github.com/MuZiJin701/wx-mini-video/internal/minidownload"
 	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
 	"github.com/MuZiJin701/wx-mini-video/internal/tui/ui"
@@ -103,7 +106,7 @@ func TestDownloadedMarkerAndLocalPathInDrawer(t *testing.T) {
 	}
 }
 
-func TestAppearanceSwitchPersistsToUIJSON(t *testing.T) {
+func TestAppearanceSwitchPersistsToConfigJSON(t *testing.T) {
 	m := testModel(t)
 	if m.appearance != ui.AppearanceSystem {
 		t.Fatalf("default appearance = %q", m.appearance)
@@ -116,8 +119,22 @@ func TestAppearanceSwitchPersistsToUIJSON(t *testing.T) {
 	if saved, ok := msg.(appearanceSavedMsg); !ok || saved.err != nil {
 		t.Fatalf("saving appearance failed: %#v", msg)
 	}
-	if got := ui.LoadAppearance(m.runtime.Settings.DownloadDir); got != ui.AppearanceDark {
+	reloaded := config.NewInDataDir(m.runtime.Config.DataDir, config.DataSourcePortable, "test", "debug")
+	if err := reloaded.LoadOrCreate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := ui.ParseAppearance(reloaded.Settings().Appearance); got != ui.AppearanceDark {
 		t.Fatalf("persisted appearance = %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(m.runtime.Settings.DownloadDir, "ui.json")); !os.IsNotExist(err) {
+		t.Fatalf("legacy ui.json must not be created")
+	}
+	m.addLog("测试日志写入")
+	if _, err := os.Stat(m.runtime.AppLogPath()); err != nil {
+		t.Fatalf("app.log should be written under data dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(m.runtime.Settings.DownloadDir, "wx-mini-video.log")); !os.IsNotExist(err) {
+		t.Fatalf("legacy log file must not be created in downloads dir")
 	}
 	cmd = m.cycleAppearance(-1)
 	if m.appearance != ui.AppearanceLight {

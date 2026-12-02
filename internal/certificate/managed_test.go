@@ -111,3 +111,27 @@ func TestCertificateTrustUsesFingerprintInsteadOfName(t *testing.T) {
 		t.Fatalf("missed the exact fingerprint: %v, %v", found, err)
 	}
 }
+
+func TestLoadOrCreateWithWarningAllowsUnsupportedACLAndRejectsRealError(t *testing.T) {
+	orig := restrictCertificatePathFn
+	t.Cleanup(func() { restrictCertificatePathFn = orig })
+
+	dir := t.TempDir()
+	restrictCertificatePathFn = func(path string) (string, error) {
+		return "unsupported ACL warning", nil
+	}
+	cert, warning, err := LoadOrCreateWithWarning(dir)
+	if err != nil {
+		t.Fatalf("LoadOrCreateWithWarning() unexpected err: %v", err)
+	}
+	if cert == nil || len(cert.Cert) == 0 || warning != "unsupported ACL warning" {
+		t.Fatalf("got cert=%v warning=%q, want warning", cert != nil, warning)
+	}
+
+	restrictCertificatePathFn = func(path string) (string, error) {
+		return "", os.ErrPermission
+	}
+	if _, _, err := LoadOrCreateWithWarning(t.TempDir()); err == nil {
+		t.Fatal("real permission failure must fail-closed")
+	}
+}

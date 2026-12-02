@@ -1,30 +1,84 @@
 package config
 
 import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
+	"sync"
 
-	"github.com/spf13/viper"
-
-	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
 	"github.com/MuZiJin701/wx-mini-video/internal/certificate"
+	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
 )
 
-type Config struct {
-	RootDir  string
-	Filename string
-	FullPath string
-	Existing bool
-	Error    error
-	Version  string
-	Mode     string
+const (
+	ConfigVersion  = 1
+	ConfigFileName = "config.json"
+	HomeDataDir    = ".wx-mini-video"
+)
+
+type DataSource string
+
+const (
+	DataSourcePortable DataSource = "portable"
+	DataSourceHome     DataSource = "home"
+)
+
+type DataLocation struct {
+	Root   string
+	Source DataSource
+}
+
+type DownloadConfig struct {
+	Dir                string `json:"dir"`
+	FFmpeg             string `json:"ffmpeg"`
+	SegmentConcurrency int    `json:"segment_concurrency"`
+	SegmentRetries     int    `json:"segment_retries"`
+	KeepSegments       bool   `json:"keep_segments"`
+	Mode               string `json:"mode"`
+}
+
+type CaptureConfig struct {
+	ShowUnattributed bool `json:"show_unattributed"`
+}
+
+type ProxyConfig struct {
+	System              bool   `json:"system"`
+	Hostname            string `json:"hostname"`
+	Port                int    `json:"port"`
+	SkipInstallRootCert bool   `json:"skip_install_root_cert"`
+	UpstreamProxy       string `json:"upstream_proxy"`
+}
+
+type TargetConfig struct {
+	AppID string `json:"app_id"`
+}
+
+type CertConfig struct {
+	File string `json:"file"`
+	Key  string `json:"key"`
+}
+
+type FileConfig struct {
+	Version    int            `json:"version"`
+	Appearance string         `json:"appearance"`
+	Download   DownloadConfig `json:"download"`
+	Capture    CaptureConfig  `json:"capture"`
+	Proxy      ProxyConfig    `json:"proxy"`
+	Target     TargetConfig   `json:"target"`
+	Cert       CertConfig     `json:"cert"`
 }
 
 type AppSettings struct {
+	DataDir            string
+	DataSource         DataSource
+	Appearance         string
 	DownloadDir        string
 	FFmpegPath         string
 	SegmentConcurrency int
@@ -38,171 +92,554 @@ type AppSettings struct {
 	ProxyUpstream      string
 	HideUnattributed   bool
 	Target             miniprogram.Target
+	CertFile           string
+	CertKey            string
 }
 
-const EnvConfigPath = "WX_MINI_VIDEO_CONFIG"
+type Config struct {
+	DataDir    string
+	DataSource DataSource
+	Filename   string
+	FullPath   string
+	Existing   bool
+	Version    string
+	Mode       string
 
-func New(ver string, mode string) *Config {
-	exe, _ := os.Executable()
-	exeDir := portableConfigDirectory(filepath.Dir(exe))
-	baseDir := exeDir
-	filename := "wx-mini-video.yaml"
-	configPath := ""
-	existing := false
-
-	if envPath := strings.TrimSpace(os.Getenv(EnvConfigPath)); envPath != "" {
-		configPath = envPath
-		if abs, err := filepath.Abs(envPath); err == nil {
-			configPath = abs
-		}
-		baseDir = filepath.Dir(configPath)
-		filename = filepath.Base(configPath)
-		if _, err := os.Stat(configPath); err == nil {
-			existing = true
-		}
-		viper.SetConfigFile(configPath)
-		return &Config{RootDir: baseDir, Filename: filename, FullPath: configPath, Existing: existing, Version: ver, Mode: mode}
-	}
-
-	for _, dir := range configCandidates(exeDir) {
-		path := filepath.Join(dir, filename)
-		if _, err := os.Stat(path); err == nil {
-			baseDir = dir
-			configPath = path
-			existing = true
-			break
-		}
-	}
-	viper.SetConfigFile(configPath)
-	return &Config{RootDir: baseDir, Filename: filename, FullPath: configPath, Existing: existing, Version: ver, Mode: mode}
+	mu   sync.Mutex
+	file FileConfig
 }
 
-func portableConfigDirectory(exeDir string) string {
-	if filepath.Base(exeDir) == "MacOS" && filepath.Base(filepath.Dir(exeDir)) == "Contents" && strings.HasSuffix(filepath.Base(filepath.Dir(filepath.Dir(exeDir))), ".app") {
-		return filepath.Dir(filepath.Dir(filepath.Dir(exeDir)))
-	}
-	return exeDir
-}
-
-func configCandidates(exeDir string) []string {
-	candidates := []string{exeDir}
-	if _, callerFile, _, ok := runtime.Caller(1); ok {
-		candidates = append(candidates, filepath.Dir(callerFile))
-	}
-	if _, thisFile, _, ok := runtime.Caller(0); ok {
-		candidates = append(candidates, filepath.Dir(filepath.Dir(thisFile)))
-	}
-	return candidates
-}
-
-func (c *Config) LoadConfig() error {
-	Registry = nil
-	registerDefaults()
-	if c.Existing {
-		if err := viper.ReadInConfig(); err != nil {
-			var nf viper.ConfigFileNotFoundError
-			if !(errors.As(err, &nf) || errors.Is(err, os.ErrNotExist)) {
-				c.Error = err
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func registerDefaults() {
-	Register(ConfigItem{Key: "download.dir", Type: ConfigTypeString, Default: "", Title: "下载目录", Group: "Download"})
-	Register(ConfigItem{Key: "download.ffmpeg", Type: ConfigTypeString, Default: "", Title: "FFmpeg 路径", Group: "Download"})
-	Register(ConfigItem{Key: "download.segmentConcurrency", Type: ConfigTypeInt, Default: 6, Title: "分片并发数", Group: "Download"})
-	Register(ConfigItem{Key: "download.segmentRetries", Type: ConfigTypeInt, Default: 3, Title: "分片重试次数", Group: "Download"})
-	Register(ConfigItem{Key: "download.keepSegments", Type: ConfigTypeBool, Default: false, Title: "保留分片缓存", Group: "Download"})
-	Register(ConfigItem{Key: "download.mode", Type: ConfigTypeString, Default: "auto", Title: "m3u8 下载模式", Group: "Download"})
-	Register(ConfigItem{Key: "capture.showUnattributed", Type: ConfigTypeBool, Default: true, Title: "收集来源未确认媒体", Group: "Capture"})
-	Register(ConfigItem{Key: "proxy.system", Type: ConfigTypeBool, Default: true, Title: "设置系统代理", Group: "Proxy"})
-	Register(ConfigItem{Key: "proxy.hostname", Type: ConfigTypeString, Default: "127.0.0.1", Title: "代理主机", Group: "Proxy"})
-	Register(ConfigItem{Key: "proxy.port", Type: ConfigTypeInt, Default: 2023, Title: "代理端口", Group: "Proxy"})
-	Register(ConfigItem{Key: "proxy.skipInstallRootCert", Type: ConfigTypeBool, Default: false, Title: "跳过证书安装", Group: "Proxy"})
-	Register(ConfigItem{Key: "proxy.upstreamProxy", Type: ConfigTypeString, Default: "", Title: "上游代理", Group: "Proxy"})
-	Register(ConfigItem{Key: "target.appID", Type: ConfigTypeString, Default: "", Title: "小程序 AppID", Group: "Target"})
-	Register(ConfigItem{Key: "cert.file", Type: ConfigTypeString, Default: "", Title: "证书文件", Group: "Cert"})
-	Register(ConfigItem{Key: "cert.key", Type: ConfigTypeString, Default: "", Title: "私钥文件", Group: "Cert"})
-	Register(ConfigItem{Key: "cert.name", Type: ConfigTypeString, Default: "Echo", Title: "证书名称", Group: "Cert"})
-}
-
-func (c *Config) Settings() AppSettings {
-	downloadDir := resolveDownloadDir(viper.GetString("download.dir"), c.RootDir)
-	return AppSettings{
-		DownloadDir:        downloadDir,
-		FFmpegPath:         viper.GetString("download.ffmpeg"),
-		SegmentConcurrency: viper.GetInt("download.segmentConcurrency"),
-		SegmentRetries:     viper.GetInt("download.segmentRetries"),
-		KeepSegments:       viper.GetBool("download.keepSegments"),
-		DownloadMode:       viper.GetString("download.mode"),
-		ProxySystem:        viper.GetBool("proxy.system"),
-		ProxyHostname:      viper.GetString("proxy.hostname"),
-		ProxyPort:          viper.GetInt("proxy.port"),
-		ProxySkipRootCert:  viper.GetBool("proxy.skipInstallRootCert"),
-		ProxyUpstream:      viper.GetString("proxy.upstreamProxy"),
-		HideUnattributed:   !viper.GetBool("capture.showUnattributed"),
-		Target: miniprogram.Target{
-			AppID: strings.TrimSpace(viper.GetString("target.appID")),
+func DefaultFileConfig() FileConfig {
+	return FileConfig{
+		Version:    ConfigVersion,
+		Appearance: "system",
+		Download: DownloadConfig{
+			Dir:                "",
+			FFmpeg:             "",
+			SegmentConcurrency: 6,
+			SegmentRetries:     3,
+			KeepSegments:       false,
+			Mode:               "auto",
+		},
+		Capture: CaptureConfig{
+			ShowUnattributed: true,
+		},
+		Proxy: ProxyConfig{
+			System:              true,
+			Hostname:            "127.0.0.1",
+			Port:                2023,
+			SkipInstallRootCert: false,
+			UpstreamProxy:       "",
+		},
+		Target: TargetConfig{
+			AppID: "",
+		},
+		Cert: CertConfig{
+			File: "",
+			Key:  "",
 		},
 	}
 }
 
-func resolveDownloadDir(value, rootDir string) string {
-	if value == "" {
-		if rootDir != "" {
-			return filepath.Join(rootDir, "downloads")
-		}
-		return "downloads"
+// ProgramDir resolves the read-only program directory from executablePath.
+// On macOS `<root>/wx-mini-video.app/Contents/MacOS/<bin>`, it resolves to `<root>`.
+func ProgramDir(executablePath string) string {
+	cleaned := executablePath
+	if resolved, err := filepath.EvalSymlinks(executablePath); err == nil {
+		cleaned = resolved
+	} else if abs, err := filepath.Abs(executablePath); err == nil {
+		cleaned = abs
 	}
-	if strings.HasPrefix(value, "~") {
-		if home, err := os.UserHomeDir(); err == nil {
-			return filepath.Join(home, strings.TrimPrefix(value, "~"))
-		}
-	}
-	return value
+	dir := filepath.Dir(cleaned)
+	return portableBundleRoot(dir)
 }
 
-func LoadCertFiles() (*certificate.CertFileAndKeyFile, error) {
-	certPath := strings.TrimSpace(viper.GetString("cert.file"))
-	keyPath := strings.TrimSpace(viper.GetString("cert.key"))
-	if certPath != "" || keyPath != "" {
-		if certPath == "" || keyPath == "" {
-			return nil, fmt.Errorf("cert.file 与 cert.key 必须一起配置")
-		}
-		certBytes, err := os.ReadFile(certPath)
-		if err != nil {
-			return nil, fmt.Errorf("读取 cert.file 失败: %w", err)
-		}
-		keyBytes, err := os.ReadFile(keyPath)
-		if err != nil {
-			return nil, fmt.Errorf("读取 cert.key 失败: %w", err)
-		}
-		return certificate.Parse(certBytes, keyBytes)
+func portableBundleRoot(exeDir string) string {
+	clean := filepath.Clean(exeDir)
+	contentsDir := filepath.Dir(clean)
+	appDir := filepath.Dir(contentsDir)
+	if filepath.Base(clean) == "MacOS" && filepath.Base(contentsDir) == "Contents" && strings.HasSuffix(filepath.Base(appDir), ".app") {
+		return filepath.Dir(appDir)
 	}
-	localDir, err := certificateBaseDir(runtime.GOOS)
+	return clean
+}
+
+// ResolveDataDir resolves the two-tier data directory:
+// 1. writable `<program_dir>/data` (portable mode)
+// 2. writable `<home>/.wx-mini-video` (installed mode)
+func ResolveDataDir(executablePath, homeDir string) (DataLocation, error) {
+	if strings.TrimSpace(executablePath) != "" {
+		portable := filepath.Join(ProgramDir(executablePath), "data")
+		if info, err := os.Lstat(portable); err == nil && info.Mode()&os.ModeSymlink == 0 && info.IsDir() {
+			if dirWritable(portable) {
+				if abs, err := filepath.Abs(portable); err == nil {
+					portable = abs
+				}
+				return DataLocation{Root: portable, Source: DataSourcePortable}, nil
+			}
+		}
+	}
+
+	if strings.TrimSpace(homeDir) != "" {
+		homeCandidate := filepath.Join(homeDir, HomeDataDir)
+		info, err := os.Lstat(homeCandidate)
+		switch {
+		case err == nil:
+			if info.Mode()&os.ModeSymlink == 0 && info.IsDir() && dirWritable(homeCandidate) {
+				if abs, absErr := filepath.Abs(homeCandidate); absErr == nil {
+					homeCandidate = abs
+				}
+				return DataLocation{Root: homeCandidate, Source: DataSourceHome}, nil
+			}
+		case os.IsNotExist(err):
+			if homeInfo, homeErr := os.Stat(homeDir); homeErr == nil && homeInfo.IsDir() && dirWritable(homeDir) {
+				if abs, absErr := filepath.Abs(homeCandidate); absErr == nil {
+					homeCandidate = abs
+				}
+				return DataLocation{Root: homeCandidate, Source: DataSourceHome}, nil
+			}
+		}
+	}
+
+	return DataLocation{}, fmt.Errorf("无法定位可写的数据目录（已检查程序旁 data/ 与用户主目录 ~/%s）", HomeDataDir)
+}
+
+func dirWritable(dir string) bool {
+	var nonce [4]byte
+	_, _ = rand.Read(nonce[:])
+	probe := filepath.Join(dir, fmt.Sprintf(".wx-mini-video-write-probe-%d-%s", os.Getpid(), hex.EncodeToString(nonce[:])))
+	file, err := os.OpenFile(probe, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return false
+	}
+	_ = file.Close()
+	_ = os.Remove(probe)
+	return true
+}
+
+func New(ver, mode string) (*Config, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("定位程序路径失败: %w", err)
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = ""
+	}
+	loc, err := ResolveDataDir(exe, home)
 	if err != nil {
 		return nil, err
 	}
-	return certificate.LoadOrCreate(filepath.Join(localDir, "wx-mini-video", "certificates"))
+	return NewInDataDir(loc.Root, loc.Source, ver, mode), nil
 }
-func certificateBaseDir(goos string) (string, error) {
-	if goos == "darwin" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		return filepath.Join(home, "Library", "Application Support"), nil
+
+func NewInDataDir(dataDir string, source DataSource, ver, mode string) *Config {
+	clean := filepath.Clean(dataDir)
+	if abs, err := filepath.Abs(clean); err == nil {
+		clean = abs
 	}
-	return os.UserCacheDir()
+	fullPath := filepath.Join(clean, ConfigFileName)
+	existing := false
+	if _, err := os.Lstat(fullPath); err == nil {
+		existing = true
+	}
+	return &Config{
+		DataDir:    clean,
+		DataSource: source,
+		Filename:   ConfigFileName,
+		FullPath:   fullPath,
+		Existing:   existing,
+		Version:    ver,
+		Mode:       mode,
+		file:       DefaultFileConfig(),
+	}
+}
+
+func (c *Config) LoadOrCreate() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.FullPath == "" {
+		if c.DataDir == "" {
+			return fmt.Errorf("数据目录为空")
+		}
+		c.Filename = ConfigFileName
+		c.FullPath = filepath.Join(c.DataDir, ConfigFileName)
+	}
+
+	info, err := os.Lstat(c.FullPath)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return fmt.Errorf("检查配置文件失败: %w", err)
+		}
+		fc := DefaultFileConfig()
+		if err := writeConfigAtomic(c.FullPath, fc); err != nil {
+			return fmt.Errorf("生成默认配置 %s 失败: %w", c.FullPath, err)
+		}
+		c.file = fc
+		c.Existing = true
+		return nil
+	}
+	if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		return fmt.Errorf("拒绝读取非常规或符号链接配置文件: %s", c.FullPath)
+	}
+	raw, err := os.ReadFile(c.FullPath)
+	if err != nil {
+		return fmt.Errorf("读取配置文件 %s 失败: %w", c.FullPath, err)
+	}
+	fc, err := parseConfigJSON(raw)
+	if err != nil {
+		return fmt.Errorf("配置文件 %s 无效: %w", c.FullPath, err)
+	}
+	c.file = fc
+	c.Existing = true
+	return nil
+}
+
+func (c *Config) UpdateAppearance(mode string) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if !isValidAppearance(mode) {
+		return fmt.Errorf("无效的外观模式: %q", mode)
+	}
+	if c.FullPath == "" {
+		if c.DataDir == "" {
+			return fmt.Errorf("数据目录为空")
+		}
+		c.Filename = ConfigFileName
+		c.FullPath = filepath.Join(c.DataDir, ConfigFileName)
+	}
+	fc := c.effectiveFileLocked()
+	fc.Appearance = mode
+	if err := writeConfigAtomic(c.FullPath, fc); err != nil {
+		return err
+	}
+	c.file = fc
+	c.Existing = true
+	return nil
+}
+
+func (c *Config) effectiveFileLocked() FileConfig {
+	if c.file.Version == 0 {
+		return DefaultFileConfig()
+	}
+	return c.file
+}
+
+func (c *Config) CertDir() string {
+	if c == nil || c.DataDir == "" {
+		return "certificates"
+	}
+	return filepath.Join(c.DataDir, "certificates")
+}
+
+func (c *Config) PublicCertPath() string {
+	if c == nil || c.DataDir == "" {
+		return "WxMiniVideoRoot.cer"
+	}
+	return filepath.Join(c.DataDir, "WxMiniVideoRoot.cer")
+}
+
+func (c *Config) LogsDir() string {
+	if c == nil || c.DataDir == "" {
+		return "logs"
+	}
+	return filepath.Join(c.DataDir, "logs")
+}
+
+func (c *Config) FFmpegLogsDir() string {
+	return filepath.Join(c.LogsDir(), "ffmpeg")
+}
+
+func (c *Config) HistoryPath() string {
+	if c == nil || c.DataDir == "" {
+		return "history.jsonl"
+	}
+	return filepath.Join(c.DataDir, "history.jsonl")
+}
+
+func (c *Config) ToolsDir() string {
+	if c == nil || c.DataDir == "" {
+		return "tools"
+	}
+	return filepath.Join(c.DataDir, "tools")
+}
+
+func (c *Config) DefaultDownloadDir() string {
+	if c == nil || c.DataDir == "" {
+		return "downloads"
+	}
+	return filepath.Join(c.DataDir, "downloads")
+}
+
+func (c *Config) Settings() AppSettings {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	fc := c.effectiveFileLocked()
+	downloadDir := resolveDownloadDir(fc.Download.Dir, c.DataDir)
+	return AppSettings{
+		DataDir:            c.DataDir,
+		DataSource:         c.DataSource,
+		Appearance:         fc.Appearance,
+		DownloadDir:        downloadDir,
+		FFmpegPath:         strings.TrimSpace(fc.Download.FFmpeg),
+		SegmentConcurrency: fc.Download.SegmentConcurrency,
+		SegmentRetries:     fc.Download.SegmentRetries,
+		KeepSegments:       fc.Download.KeepSegments,
+		DownloadMode:       fc.Download.Mode,
+		ProxySystem:        fc.Proxy.System,
+		ProxyHostname:      strings.TrimSpace(fc.Proxy.Hostname),
+		ProxyPort:          fc.Proxy.Port,
+		ProxySkipRootCert:  fc.Proxy.SkipInstallRootCert,
+		ProxyUpstream:      strings.TrimSpace(fc.Proxy.UpstreamProxy),
+		HideUnattributed:   !fc.Capture.ShowUnattributed,
+		Target: miniprogram.Target{
+			AppID: strings.TrimSpace(fc.Target.AppID),
+		},
+		CertFile: strings.TrimSpace(fc.Cert.File),
+		CertKey:  strings.TrimSpace(fc.Cert.Key),
+	}
+}
+
+func (c *Config) LoadCertFiles() (*certificate.CertFileAndKeyFile, string, error) {
+	settings := c.Settings()
+	if settings.CertFile != "" || settings.CertKey != "" {
+		if settings.CertFile == "" || settings.CertKey == "" {
+			return nil, "", fmt.Errorf("cert.file 与 cert.key 必须一起配置")
+		}
+		certBytes, err := os.ReadFile(settings.CertFile)
+		if err != nil {
+			return nil, "", fmt.Errorf("读取 cert.file 失败: %w", err)
+		}
+		keyBytes, err := os.ReadFile(settings.CertKey)
+		if err != nil {
+			return nil, "", fmt.Errorf("读取 cert.key 失败: %w", err)
+		}
+		cert, err := certificate.Parse(certBytes, keyBytes)
+		return cert, "", err
+	}
+	return certificate.LoadOrCreateWithWarning(c.CertDir())
 }
 
 func (c *Config) GetDebugInfo() map[string]string {
 	return map[string]string{
-		"base_dir":      c.RootDir,
+		"data_dir":      c.DataDir,
+		"data_source":   string(c.DataSource),
 		"config_path":   c.FullPath,
 		"config_exists": fmt.Sprintf("%v", c.Existing),
 	}
+}
+
+func resolveDownloadDir(value, dataDir string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		if dataDir != "" {
+			return filepath.Join(dataDir, "downloads")
+		}
+		return "downloads"
+	}
+	if trimmed == "~" || strings.HasPrefix(trimmed, "~/") || strings.HasPrefix(trimmed, `~\`) {
+		if home, err := os.UserHomeDir(); err == nil {
+			rest := strings.TrimLeft(strings.TrimPrefix(trimmed, "~"), `/\`)
+			if rest == "" {
+				return home
+			}
+			return filepath.Join(home, rest)
+		}
+	}
+	return trimmed
+}
+
+func parseConfigJSON(raw []byte) (FileConfig, error) {
+	if err := checkJSONRootObjectAndUniqueKeys(raw); err != nil {
+		return FileConfig{}, err
+	}
+	fc := DefaultFileConfig()
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&fc); err != nil {
+		return FileConfig{}, err
+	}
+	if err := validateFileConfig(&fc); err != nil {
+		return FileConfig{}, err
+	}
+	return fc, nil
+}
+
+func checkJSONRootObjectAndUniqueKeys(raw []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	tok, err := dec.Token()
+	if err != nil {
+		return fmt.Errorf("JSON 格式错误: %w", err)
+	}
+	delim, ok := tok.(json.Delim)
+	if !ok || delim != '{' {
+		return fmt.Errorf("配置根节点必须是 JSON 对象")
+	}
+	if err := checkUniqueObjectKeys(dec); err != nil {
+		return err
+	}
+	if extra, err := dec.Token(); err != io.EOF {
+		if err != nil {
+			return fmt.Errorf("JSON 格式错误: %w", err)
+		}
+		return fmt.Errorf("配置末尾存在多余内容: %v", extra)
+	}
+	return nil
+}
+
+func checkUniqueObjectKeys(dec *json.Decoder) error {
+	seen := make(map[string]struct{})
+	for dec.More() {
+		keyTok, err := dec.Token()
+		if err != nil {
+			return fmt.Errorf("JSON 键解析失败: %w", err)
+		}
+		key, ok := keyTok.(string)
+		if !ok {
+			return fmt.Errorf("JSON 对象键必须是字符串")
+		}
+		if _, dup := seen[key]; dup {
+			return fmt.Errorf("存在重复配置键 %q", key)
+		}
+		seen[key] = struct{}{}
+		if err := checkJSONValue(dec); err != nil {
+			return err
+		}
+	}
+	endTok, err := dec.Token()
+	if err != nil {
+		return fmt.Errorf("JSON 对象未正常结束: %w", err)
+	}
+	if delim, ok := endTok.(json.Delim); !ok || delim != '}' {
+		return fmt.Errorf("JSON 对象结束符异常")
+	}
+	return nil
+}
+
+func checkJSONValue(dec *json.Decoder) error {
+	tok, err := dec.Token()
+	if err != nil {
+		return fmt.Errorf("JSON 值解析失败: %w", err)
+	}
+	delim, ok := tok.(json.Delim)
+	if !ok {
+		return nil
+	}
+	switch delim {
+	case '{':
+		return checkUniqueObjectKeys(dec)
+	case '[':
+		for dec.More() {
+			if err := checkJSONValue(dec); err != nil {
+				return err
+			}
+		}
+		endTok, err := dec.Token()
+		if err != nil {
+			return fmt.Errorf("JSON 数组未正常结束: %w", err)
+		}
+		if endDelim, ok := endTok.(json.Delim); !ok || endDelim != ']' {
+			return fmt.Errorf("JSON 数组结束符异常")
+		}
+		return nil
+	default:
+		return fmt.Errorf("意外的 JSON 分隔符 %q", delim)
+	}
+}
+
+func validateFileConfig(fc *FileConfig) error {
+	if fc.Version != ConfigVersion {
+		return fmt.Errorf("不支持的 version=%d（仅支持 %d）", fc.Version, ConfigVersion)
+	}
+	if !isValidAppearance(fc.Appearance) {
+		return fmt.Errorf("无效的 appearance=%q（可选 system/light/dark）", fc.Appearance)
+	}
+	if fc.Download.SegmentConcurrency < 1 || fc.Download.SegmentConcurrency > 64 {
+		return fmt.Errorf("download.segment_concurrency=%d 超出范围 [1, 64]", fc.Download.SegmentConcurrency)
+	}
+	if fc.Download.SegmentRetries < 0 || fc.Download.SegmentRetries > 20 {
+		return fmt.Errorf("download.segment_retries=%d 超出范围 [0, 20]", fc.Download.SegmentRetries)
+	}
+	switch fc.Download.Mode {
+	case "auto", "prefetch", "remote-ffmpeg":
+	default:
+		return fmt.Errorf("无效的 download.mode=%q（可选 auto/prefetch/remote-ffmpeg）", fc.Download.Mode)
+	}
+	if strings.TrimSpace(fc.Proxy.Hostname) == "" {
+		return fmt.Errorf("proxy.hostname 不能为空")
+	}
+	if fc.Proxy.Port < 1 || fc.Proxy.Port > 65535 {
+		return fmt.Errorf("proxy.port=%d 超出范围 [1, 65535]", fc.Proxy.Port)
+	}
+	hasCert := strings.TrimSpace(fc.Cert.File) != ""
+	hasKey := strings.TrimSpace(fc.Cert.Key) != ""
+	if hasCert != hasKey {
+		return fmt.Errorf("cert.file 与 cert.key 必须一起配置")
+	}
+	return nil
+}
+
+func isValidAppearance(mode string) bool {
+	switch mode {
+	case "system", "light", "dark":
+		return true
+	default:
+		return false
+	}
+}
+
+func writeConfigAtomic(path string, fc FileConfig) error {
+	if info, err := os.Lstat(path); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			return fmt.Errorf("拒绝写入非常规或符号链接配置文件: %s", path)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(fc, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	temp, err := os.CreateTemp(dir, ".config-*.json")
+	if err != nil {
+		return err
+	}
+	tempPath := temp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = os.Remove(tempPath)
+		}
+	}()
+	if _, err := temp.Write(data); err != nil {
+		_ = temp.Close()
+		return err
+	}
+	if err := temp.Sync(); err != nil {
+		_ = temp.Close()
+		return err
+	}
+	if err := temp.Close(); err != nil {
+		return err
+	}
+	if info, err := os.Lstat(path); err == nil {
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			return fmt.Errorf("拒绝替换非常规或符号链接配置文件: %s", path)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.Rename(tempPath, path); err != nil {
+		return err
+	}
+	cleanup = false
+	return nil
 }

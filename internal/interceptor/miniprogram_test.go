@@ -2,6 +2,7 @@ package interceptor
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -521,8 +522,12 @@ func TestMiniProgramPluginJSONJoinsTokenAndProvisionalField(t *testing.T) {
 func TestMiniProgramPluginDebugLogWhenEnabled(t *testing.T) {
 	t.Setenv(debugEnvVar, "1")
 	store := miniprogram.NewStore()
-	dir := t.TempDir()
-	plugin := CreateMiniProgramInterceptorPlugin(miniprogram.Target{AppID: "wx123"}, store, dir)
+	downloadsDir := filepath.Join(t.TempDir(), "downloads")
+	logsDir := filepath.Join(t.TempDir(), "logs")
+	plugin, closer := CreateMiniProgramInterceptorPluginWithLogDir(miniprogram.Target{AppID: "wx123"}, store, downloadsDir, logsDir)
+	if closer != nil {
+		t.Cleanup(func() { _ = closer.Close() })
+	}
 	ctx := &testProxyContext{
 		req: &proxy.ContextReq{
 			Method: http.MethodGet,
@@ -537,32 +542,44 @@ func TestMiniProgramPluginDebugLogWhenEnabled(t *testing.T) {
 	}
 	plugin.OnResponse(ctx)
 
-	data, err := os.ReadFile(filepath.Join(dir, debugLogFileName))
+	data, err := os.ReadFile(filepath.Join(logsDir, snifferLogFileName))
 	if err != nil {
-		t.Fatalf("debug log was not written: %v", err)
+		t.Fatalf("sniffer log was not written: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("expected 1 JSONL line, got %d: %q", len(lines), string(data))
+	}
+	var entry map[string]any
+	if err := json.Unmarshal([]byte(lines[0]), &entry); err != nil {
+		t.Fatalf("sniffer log is not valid JSON: %v (%s)", err, lines[0])
+	}
+	wantFields := map[string]any{
+		"msg":           "sniffer_response",
+		"method":        "GET",
+		"url":           "https://course.example.com/media/lesson1.mp4",
+		"status":        float64(200),
+		"content_type":  "video/mp4",
+		"referer":       "https://course.example.com/learn/1",
+		"target_app_id": "wx123",
+		"kind":          "video",
+		"decision":      "admit-unattributed",
+	}
+	for k, want := range wantFields {
+		if entry[k] != want {
+			t.Fatalf("entry[%q] = %#v, want %#v (line=%s)", k, entry[k], want, lines[0])
+		}
 	}
 	log := string(data)
-	for _, want := range []string{
-		"method=GET",
-		"url=https://course.example.com/media/lesson1.mp4",
-		"status=200",
-		"content-type=video/mp4",
-		"referer=https://course.example.com/learn/1",
-		"target-app-id=wx123",
-		"kind=video",
-		"decision=admit-unattributed",
-	} {
-		if !strings.Contains(log, want) {
-			t.Fatalf("debug log = %q, want %q", log, want)
-		}
-	}
 	for _, secret := range []string{"SECRETQUERY", "SECRETSESSION", "COOKIESECRET", "AUTHSECRET"} {
 		if strings.Contains(log, secret) {
-			t.Fatalf("debug log leaked %q: %q", secret, log)
+			t.Fatalf("sniffer log leaked %q: %q", secret, log)
 		}
 	}
-	if strings.Contains(log, "Cookie=") || strings.Contains(log, "Authorization=") {
-		t.Fatalf("debug log must not print credential headers: %q", log)
+	for _, header := range []string{"Cookie", "Authorization", "cookie", "authorization"} {
+		if strings.Contains(log, header) {
+			t.Fatalf("sniffer log must not print credential headers: %q", log)
+		}
 	}
 }
 
@@ -570,7 +587,10 @@ func TestMiniProgramPluginDebugLogDisabledByDefault(t *testing.T) {
 	t.Setenv(debugEnvVar, "")
 	store := miniprogram.NewStore()
 	dir := t.TempDir()
-	plugin := CreateMiniProgramInterceptorPlugin(miniprogram.Target{AppID: "wx123"}, store, dir)
+	plugin, closer := CreateMiniProgramInterceptorPluginWithLogDir(miniprogram.Target{AppID: "wx123"}, store, dir, dir)
+	if closer != nil {
+		t.Fatalf("expected nil closer when debug is disabled")
+	}
 	plugin.OnResponse(&testProxyContext{
 		req: &proxy.ContextReq{
 			Method: http.MethodGet,
@@ -579,8 +599,8 @@ func TestMiniProgramPluginDebugLogDisabledByDefault(t *testing.T) {
 		},
 		headers: http.Header{"Content-Type": {"video/mp4"}},
 	})
-	if _, err := os.Stat(filepath.Join(dir, debugLogFileName)); !os.IsNotExist(err) {
-		t.Fatalf("debug log should stay disabled by default: %v", err)
+	if _, err := os.Stat(filepath.Join(dir, snifferLogFileName)); !os.IsNotExist(err) {
+		t.Fatalf("sniffer log should stay disabled by default: %v", err)
 	}
 }
 

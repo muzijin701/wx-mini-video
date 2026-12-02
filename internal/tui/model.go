@@ -135,7 +135,7 @@ type model struct {
 
 func Run(runtime *app.Runtime) error {
 	capability := logo.Probe()
-	appearance := ui.LoadAppearance(runtime.Settings.DownloadDir)
+	appearance := ui.ParseAppearance(runtime.Settings.Appearance)
 	prefill := prepareDiscoveryTarget(runtime, runtime.Settings.Target.AppID)
 	m := model{
 		runtime:        runtime,
@@ -203,6 +203,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setNotice("代理启动失败："+v.err.Error()+"（按 r 重试）", 8*time.Second)
 		} else {
 			m.addLog(fmt.Sprintf("代理已启动: %s (耗时 %s)", m.runtime.ProxyAddr(), v.duration.Round(time.Millisecond)))
+			if m.runtime.CertWarning != "" {
+				m.addLog("安全提醒: " + m.runtime.CertWarning)
+			}
 			if runtime.GOOS == "darwin" && m.runtime.Settings.ProxySystem {
 				m.networkGen++
 				return m, watchNetwork(m.runtime, m.networkGen)
@@ -315,7 +318,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case appearanceSavedMsg:
 		if v.err != nil {
-			m.setNotice("外观已切换，但无法保存偏好：请检查下载目录的写入权限。", 8*time.Second)
+			m.setNotice("外观已切换，但无法保存偏好：请检查配置文件的写入权限。", 8*time.Second)
 		}
 	case logMsg:
 		m.addLog(string(v))
@@ -606,8 +609,11 @@ func (m *model) setAppearance(mode ui.AppearanceMode) tea.Cmd {
 	}
 	m.appearance = mode
 	m.applyTheme()
-	dir := m.runtime.Settings.DownloadDir
-	return func() tea.Msg { return appearanceSavedMsg{err: ui.SaveAppearance(dir, mode)} }
+	if m.runtime == nil || m.runtime.Config == nil {
+		return nil
+	}
+	rt := m.runtime
+	return func() tea.Msg { return appearanceSavedMsg{err: rt.SaveAppearance(string(mode))} }
 }
 
 func (m *model) setNotice(text string, duration time.Duration) {
@@ -673,24 +679,9 @@ func downloadCmd(ctx context.Context, runtime *app.Runtime, candidate miniprogra
 func (m *model) addLog(line string) {
 	entry := time.Now().Format("15:04:05") + " " + line
 	m.logs = append(m.logs, entry)
-	m.appendLogFile(entry)
-}
-
-func (m model) appendLogFile(line string) {
-	dir := m.runtime.Settings.DownloadDir
-	if dir == "" {
-		return
+	if m.runtime != nil {
+		m.runtime.LogApp(line)
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return
-	}
-	path := filepath.Join(dir, "wx-mini-video.log")
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		return
-	}
-	defer file.Close()
-	_, _ = file.WriteString(line + "\n")
 }
 
 func (m model) relativeDownloadPath(path string) string {

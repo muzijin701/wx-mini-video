@@ -2,33 +2,41 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
+	"github.com/MuZiJin701/wx-mini-video/internal/certificate"
 	"github.com/MuZiJin701/wx-mini-video/internal/config"
 	"github.com/MuZiJin701/wx-mini-video/internal/interceptor"
+	"github.com/MuZiJin701/wx-mini-video/internal/logging"
 	"github.com/MuZiJin701/wx-mini-video/internal/minidownload"
 	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
-	"github.com/MuZiJin701/wx-mini-video/internal/certificate"
 	"github.com/MuZiJin701/wx-mini-video/internal/system"
 )
 
 type Runtime struct {
-	Config      *config.Config
-	Settings    config.AppSettings
-	Store       *miniprogram.Store
-	Downloader  *minidownload.Downloader
-	proxyServer *interceptor.InterceptorServer
-	cert        *certificate.CertFileAndKeyFile
-	mu          sync.Mutex
-	ffmpegMu    sync.Mutex
-	progressMu  sync.RWMutex
-	progress    minidownload.Progress
-	started     bool
+	Config           *config.Config
+	Settings         config.AppSettings
+	Store            *miniprogram.Store
+	Downloader       *minidownload.Downloader
+	CertWarning      string
+	proxyServer      *interceptor.InterceptorServer
+	cert             *certificate.CertFileAndKeyFile
+	appLogger        *slog.Logger
+	appLogWriter     *logging.RotatingWriter
+	snifferLogCloser io.Closer
+	mu               sync.Mutex
+	ffmpegMu         sync.Mutex
+	progressMu       sync.RWMutex
+	progress         minidownload.Progress
+	started          bool
 }
 
 func NewRuntime(cfg *config.Config) *Runtime {
@@ -40,11 +48,20 @@ func NewRuntime(cfg *config.Config) *Runtime {
 	downloader.SegmentRetries = settings.SegmentRetries
 	downloader.KeepSegments = settings.KeepSegments
 	downloader.DownloadMode = settings.DownloadMode
+	var appLogger *slog.Logger
+	var appLogWriter *logging.RotatingWriter
+	if cfg != nil && cfg.DataDir != "" {
+		downloader.HistoryPath = cfg.HistoryPath()
+		downloader.FFmpegLogDir = cfg.FFmpegLogsDir()
+		appLogger, appLogWriter = logging.NewAppLogger(cfg.LogsDir())
+	}
 	r := &Runtime{
-		Config:     cfg,
-		Settings:   settings,
-		Store:      store,
-		Downloader: downloader,
+		Config:       cfg,
+		Settings:     settings,
+		Store:        store,
+		Downloader:   downloader,
+		appLogger:    appLogger,
+		appLogWriter: appLogWriter,
 	}
 	downloader.OnProgress = r.setProgress
 	downloader.OnLiveResolved = r.setLiveResolved
@@ -53,17 +70,17 @@ func NewRuntime(cfg *config.Config) *Runtime {
 
 func (r *Runtime) PreflightChecks() []string {
 	var checks []string
-	if err := os.MkdirAll(r.Settings.DownloadDir, 0o755); err != nil {
+	if r.Config != nil && r.Config.DataDir != "" {
+		if err := checkDirWritable(r.Config.DataDir); err != nil {
+			checks = append(checks, "自检失败: 数据目录不可写: "+err.Error())
+		} else {
+			checks = append(checks, "自检通过: 数据目录可写")
+		}
+	}
+	if err := checkDirWritable(r.Settings.DownloadDir); err != nil {
 		checks = append(checks, "自检失败: 下载目录不可写: "+err.Error())
 	} else {
-		temp, err := os.CreateTemp(r.Settings.DownloadDir, ".wx-mini-video-write-test-*")
-		if err != nil {
-			checks = append(checks, "自检失败: 下载目录不可写: "+err.Error())
-		} else {
-			_ = temp.Close()
-			_ = os.Remove(temp.Name())
-			checks = append(checks, "自检通过: 下载目录可写")
-		}
+		checks = append(checks, "自检通过: 下载目录可写")
 	}
 	addr := fmt.Sprintf("%s:%d", r.Settings.ProxyHostname, r.Settings.ProxyPort)
 	ln, err := net.Listen("tcp", addr)
@@ -90,6 +107,19 @@ func (r *Runtime) PreflightChecks() []string {
 	return checks
 }
 
+func checkDirWritable(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	temp, err := os.CreateTemp(dir, ".wx-mini-video-write-test-*")
+	if err != nil {
+		return err
+	}
+	_ = temp.Close()
+	_ = os.Remove(temp.Name())
+	return nil
+}
+
 func (r *Runtime) Start() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -102,12 +132,20 @@ func (r *Runtime) Start() error {
 		}
 		r.proxyServer = nil
 	}
+	if r.snifferLogCloser != nil {
+		_ = r.snifferLogCloser.Close()
+		r.snifferLogCloser = nil
+	}
 	if r.cert == nil {
-		cert, err := config.LoadCertFiles()
+		if r.Config == nil {
+			return fmt.Errorf("配置未初始化，无法准备根证书")
+		}
+		cert, warn, err := r.Config.LoadCertFiles()
 		if err != nil {
 			return fmt.Errorf("准备根证书失败: %w", err)
 		}
 		r.cert = cert
+		r.CertWarning = warn
 	}
 	certPath, err := r.exportRootCert()
 	if err != nil {
@@ -116,8 +154,14 @@ func (r *Runtime) Start() error {
 	interceptorCfg := interceptor.NewInterceptorSettings(r.Config, r.Settings, r.Store)
 	server := interceptor.NewInterceptorServer(interceptorCfg, r.cert)
 	r.proxyServer = server
-	server.Interceptor.AddPostPlugin(interceptor.CreateMiniProgramInterceptorPlugin(r.Settings.Target, r.Store, r.Settings.DownloadDir, !r.Settings.HideUnattributed))
+	plugin, snifferCloser := interceptor.CreateMiniProgramInterceptorPluginWithLogDir(r.Settings.Target, r.Store, r.Settings.DownloadDir, r.logsDir(), !r.Settings.HideUnattributed)
+	r.snifferLogCloser = snifferCloser
+	server.Interceptor.AddPostPlugin(plugin)
 	if err := server.Start(); err != nil {
+		if r.snifferLogCloser != nil {
+			_ = r.snifferLogCloser.Close()
+			r.snifferLogCloser = nil
+		}
 		if certPath != "" {
 			return fmt.Errorf("%w；如证书自动安装失败，请按系统授权提示处理，或手动安装公开证书文件: %s", err, certPath)
 		}
@@ -130,15 +174,89 @@ func (r *Runtime) Start() error {
 func (r *Runtime) Stop() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	var snifferErr error
+	if r.snifferLogCloser != nil {
+		snifferErr = r.snifferLogCloser.Close()
+		r.snifferLogCloser = nil
+	}
 	if r.proxyServer == nil {
-		return nil
+		return snifferErr
 	}
 	err := r.proxyServer.Stop()
 	r.started = false
 	if err == nil {
 		r.proxyServer = nil
 	}
-	return err
+	return errors.Join(err, snifferErr)
+}
+
+func (r *Runtime) Close() error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var errs []error
+	if r.snifferLogCloser != nil {
+		errs = append(errs, r.snifferLogCloser.Close())
+		r.snifferLogCloser = nil
+	}
+	if r.appLogWriter != nil {
+		errs = append(errs, r.appLogWriter.Close())
+		r.appLogWriter = nil
+	}
+	return errors.Join(errs...)
+}
+
+func (r *Runtime) LogApp(message string) {
+	if r == nil || r.appLogger == nil {
+		return
+	}
+	r.appLogger.Info(message)
+}
+
+func (r *Runtime) AppLogPath() string {
+	if r != nil && r.Config != nil && r.Config.DataDir != "" {
+		return filepath.Join(r.Config.LogsDir(), logging.AppLogFileName)
+	}
+	return ""
+}
+
+func (r *Runtime) SaveAppearance(mode string) error {
+	if r == nil || r.Config == nil {
+		return fmt.Errorf("配置未初始化")
+	}
+	if err := r.Config.UpdateAppearance(mode); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	r.Settings.Appearance = mode
+	r.mu.Unlock()
+	return nil
+}
+
+func (r *Runtime) logsDir() string {
+	if r != nil && r.Config != nil && r.Config.DataDir != "" {
+		return r.Config.LogsDir()
+	}
+	return r.Settings.DownloadDir
+}
+
+func (r *Runtime) toolsDir() string {
+	if r != nil && r.Config != nil && r.Config.DataDir != "" {
+		return r.Config.ToolsDir()
+	}
+	if r != nil && r.Settings.DownloadDir != "" {
+		return r.Settings.DownloadDir
+	}
+	return "."
+}
+
+func (r *Runtime) publicCertPath() string {
+	if r != nil && r.Config != nil && r.Config.DataDir != "" {
+		return r.Config.PublicCertPath()
+	}
+	if r != nil && r.Settings.DownloadDir != "" {
+		return filepath.Join(r.Settings.DownloadDir, "WxMiniVideoRoot.cer")
+	}
+	return ""
 }
 
 func (r *Runtime) CheckNetwork() error {
@@ -263,7 +381,7 @@ func (r *Runtime) locateFFmpeg() (string, string) {
 	if path := bundledFFmpegPath(); path != "" {
 		return path, ffmpegSourceBundled
 	}
-	if path := managedFFmpegPath(r.Settings.DownloadDir); path != "" {
+	if path := managedFFmpegPath(r.toolsDir()); path != "" {
 		return path, ffmpegSourceManaged
 	}
 	return "", ""
@@ -293,10 +411,7 @@ func (r *Runtime) EnsureFFmpeg(ctx context.Context, onProgress func(minidownload
 		r.mu.Unlock()
 		return nil
 	}
-	dir := r.Settings.DownloadDir
-	if dir == "" {
-		dir = "."
-	}
+	dir := r.toolsDir()
 	path, err := minidownload.EnsureFFmpeg(ctx, dir, onProgress)
 	if err != nil {
 		return err
@@ -324,13 +439,13 @@ func (r *Runtime) ProxyAddr() string {
 }
 
 func (r *Runtime) exportRootCert() (string, error) {
-	if len(r.cert.Cert) == 0 || r.Settings.DownloadDir == "" {
-		return "", fmt.Errorf("证书或下载目录为空")
+	path := r.publicCertPath()
+	if r.cert == nil || len(r.cert.Cert) == 0 || path == "" {
+		return "", fmt.Errorf("证书或导出路径为空")
 	}
-	if err := os.MkdirAll(r.Settings.DownloadDir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", err
 	}
-	path := filepath.Join(r.Settings.DownloadDir, "WxMiniVideoRoot.cer")
 	if err := os.WriteFile(path, r.cert.Cert, 0o644); err != nil {
 		return "", err
 	}

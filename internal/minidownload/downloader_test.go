@@ -201,6 +201,90 @@ func TestRunFFmpegWritesRedactedCandidateLog(t *testing.T) {
 	}
 }
 
+func TestRunFFmpegUsesCustomLogDirAndPrunesOlderLogs(t *testing.T) {
+	root := t.TempDir()
+	downloadsDir := filepath.Join(root, "downloads")
+	ffmpegLogsDir := filepath.Join(root, "data", "logs", "ffmpeg")
+	if err := os.MkdirAll(downloadsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(ffmpegLogsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().Add(-time.Hour)
+	for i := 0; i < 22; i++ {
+		oldPath := filepath.Join(ffmpegLogsDir, fmt.Sprintf("old-%02d.log", i))
+		if err := os.WriteFile(oldPath, []byte("old"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ts := base.Add(time.Duration(i) * time.Minute)
+		if err := os.Chtimes(oldPath, ts, ts); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	d := New(downloadsDir)
+	d.FFmpegLogDir = ffmpegLogsDir
+	ffmpeg := filepath.Join(root, "failing-ffmpeg.cmd")
+	script := "@echo ffmpeg boom 1>&2\r\n@exit /b 1\r\n"
+	if runtime.GOOS != "windows" {
+		ffmpeg = filepath.Join(root, "failing-ffmpeg")
+		script = "#!/bin/sh\necho ffmpeg boom >&2\nexit 1\n"
+	}
+	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d.FFmpegPath = ffmpeg
+	candidate := miniprogram.Candidate{ID: "fresh-cand", URL: "https://cdn.example.com/live.m3u8"}
+	err := d.runFFmpeg(context.Background(), candidate, "playlist.m3u8", filepath.Join(downloadsDir, "out.mp4"), 0)
+	if err == nil {
+		t.Fatal("expected runFFmpeg to fail")
+	}
+	if !strings.Contains(err.Error(), filepath.Join(ffmpegLogsDir, "fresh-cand.log")) {
+		t.Fatalf("error = %q, want custom ffmpeg log dir", err)
+	}
+	entries, err := os.ReadDir(ffmpegLogsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 20 {
+		t.Fatalf("ffmpeg log count = %d, want 20", len(entries))
+	}
+	if _, err := os.Stat(filepath.Join(ffmpegLogsDir, "old-00.log")); !os.IsNotExist(err) {
+		t.Fatalf("expected oldest log to be pruned")
+	}
+}
+
+func TestAppendHistoryWritesToCustomHistoryPath(t *testing.T) {
+	root := t.TempDir()
+	downloadsDir := filepath.Join(root, "downloads")
+	historyPath := filepath.Join(root, "data", "history.jsonl")
+	d := New(downloadsDir)
+	d.HistoryPath = historyPath
+	out := filepath.Join(downloadsDir, "wx123", "图片", "a.jpg")
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(out, []byte("img"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := d.appendHistory(miniprogram.Candidate{
+		ID:          "cand-1",
+		AppID:       "wx123",
+		Attribution: miniprogram.AttributionConfirmed,
+		URL:         "https://cdn.example.com/a.jpg",
+	}, out, "wx123", "image")
+	if err != nil {
+		t.Fatalf("appendHistory() error = %v", err)
+	}
+	if _, err := os.Stat(historyPath); err != nil {
+		t.Fatalf("custom history path missing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(downloadsDir, "history.jsonl")); !os.IsNotExist(err) {
+		t.Fatalf("history.jsonl should not be written in downloads dir")
+	}
+}
+
 func TestChooseM3U8ModeAutoUsesRemoteForShortPlaylist(t *testing.T) {
 	short := []byte(`#EXTM3U
 #EXTINF:10.000,

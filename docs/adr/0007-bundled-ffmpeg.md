@@ -1,6 +1,6 @@
 # 默认随完整包提供 ffmpeg，并把受管下载改为兜底
 
-状态：已由 [ADR 0010](0010-source-built-ffmpeg.md) 修订（2026-10-25）：v0.1.9 起随包 ffmpeg 改为固定官方源码自建；受管下载兜底继续使用下列第三方来源。修订 [ADR 0001](0001-managed-ffmpeg.md)。以下保留原始决策背景。
+状态：已由 [ADR 0010](0010-source-built-ffmpeg.md) 修订（2026-10-25）：v0.1.9 起随包 ffmpeg 改为固定官方源码自建；受管下载兜底继续使用下列第三方来源。受管 ffmpeg 兜底位置已由 [ADR 0015](0015-two-dir-layout-config-json-and-bounded-logs.md) 修订（2026-12-02）：移至数据目录 `tools/`，不再写入下载目录。修订 [ADR 0001](0001-managed-ffmpeg.md)。以下保留原始决策背景。
 
 ## 背景
 

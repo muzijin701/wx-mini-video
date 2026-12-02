@@ -6,26 +6,29 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-const (
-	terminalChildArg = "--wx-mini-video-terminal"
-	configPathArg    = "--wx-mini-video-config="
+const terminalChildArg = "--wx-mini-video-terminal"
+
+var (
+	kernel32DLL               = windows.NewLazySystemDLL("kernel32.dll")
+	procGetConsoleProcessList = kernel32DLL.NewProc("GetConsoleProcessList")
 )
 
 type consoleEnvironment struct {
 	executable, directory string
-	inTerminal            bool
+	inModernTerminal      bool
+	consoleProcessCount   int
 	findTerminal          func() (string, error)
 	launch                func(executable string, args []string, directory string) error
 }
 
-// PrepareConsole 在加载配置、证书和代理前选择 Windows Terminal。
-// 主程序始终以当前用户运行；证书安装/旧证书清理由证书包在需要时单独请求 UAC。
+// PrepareConsole 复用一切已有交互终端与窗口尺寸；仅当用户双击 .exe 且落入独占传统 conhost.exe 时，
+// 才转交 Windows Terminal。主程序始终以当前用户运行；证书安装/旧证书清理按需单独请求 UAC。
 func PrepareConsole() (bool, error) {
 	executable, err := os.Executable()
 	if err != nil {
@@ -35,32 +38,41 @@ func PrepareConsole() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	var args []string
-	for _, arg := range os.Args[1:] {
-		if strings.HasPrefix(arg, configPathArg) {
-			if err := os.Setenv("WX_MINI_VIDEO_CONFIG", strings.TrimPrefix(arg, configPathArg)); err != nil {
-				return false, err
-			}
-			continue
-		}
-		args = append(args, arg)
-	}
-	if configPath := strings.TrimSpace(os.Getenv("WX_MINI_VIDEO_CONFIG")); configPath != "" {
-		absolutePath, err := filepath.Abs(configPath)
-		if err != nil {
-			return false, err
-		}
-		args = append(args, configPathArg+absolutePath)
-	}
 	return prepareConsole(consoleEnvironment{
-		executable: executable,
-		directory:  directory,
-		inTerminal: os.Getenv("WT_SESSION") != "",
+		executable:          executable,
+		directory:           directory,
+		inModernTerminal:    hasModernTerminalEnv(os.Getenv),
+		consoleProcessCount: consoleProcessCount(),
 		findTerminal: func() (string, error) {
 			return exec.LookPath("wt.exe")
 		},
 		launch: launchConsole,
-	}, args)
+	}, os.Args[1:])
+}
+
+func hasModernTerminalEnv(getenv func(string) string) bool {
+	for _, name := range []string{
+		"WT_SESSION",
+		"TERM_PROGRAM",
+		"ConEmuPID",
+		"WEZTERM_EXECUTABLE",
+		"ALACRITTY_WINDOW_ID",
+		"TERMINAL_EMULATOR",
+		"KITTY_WINDOW_ID",
+		"VSCODE_PID",
+		"VSCODE_IPC_HOOK_CLI",
+	} {
+		if strings.TrimSpace(getenv(name)) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func consoleProcessCount() int {
+	var pids [4]uint32
+	r1, _, _ := procGetConsoleProcessList.Call(uintptr(unsafe.Pointer(&pids[0])), uintptr(len(pids)))
+	return int(r1)
 }
 
 func prepareConsole(env consoleEnvironment, args []string) (bool, error) {
@@ -73,7 +85,7 @@ func prepareConsole(env consoleEnvironment, args []string) (bool, error) {
 		}
 		forwarded = append(forwarded, arg)
 	}
-	if terminalChild || env.inTerminal {
+	if terminalChild || env.inModernTerminal || env.consoleProcessCount != 1 {
 		return false, nil
 	}
 	terminal, err := env.findTerminal()

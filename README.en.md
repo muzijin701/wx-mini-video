@@ -30,7 +30,7 @@ Save images, videos, and audio loaded by **Mini Programs in desktop WeChat**. Re
   curl -fsSL https://raw.githubusercontent.com/muzijin701/wx-mini-video/main/install.sh | sh
   ```
 
-After installation, launch from your terminal using `wx-mini-video` or the short command alias **`wxmv`**.
+After installation, launch from your terminal using `wx-mini-video` or the short command alias **`wxmv`** (reuses your current terminal and window size; the program directory is kept separate from `~/.wx-mini-video/`, where settings, certificates, logs, and default downloads are stored).
 
 ### Manual Archive Download
 
@@ -73,9 +73,11 @@ Click a resource, then “下载” (Download). Use the image, video, or audio t
 
 ### 4. Find your files and quit
 
-Click “打开目录” (Open folder). By default, files are saved in `downloads` beside the app, grouped by **Mini Program AppID → media type**; detected media titles are used in filenames, falling back to type, domain, and candidate ID (only live recordings keep timestamps).
+Click “打开目录” (Open folder). By default, files are saved under your data directory's `downloads` folder (`data/downloads` beside the app for extracted portable archives, or `~/.wx-mini-video/downloads` for installed copies), grouped by **Mini Program AppID → media type**; detected media titles are used in filenames, falling back to type, domain, and candidate ID (only live recordings keep timestamps).
 
 When finished, click “退出” (Quit) at the bottom right or press `Ctrl+Q` to restore your previous system proxy settings. If a download or recording is active, confirm the prompt and wait for it to finish saving.
+
+> **Security note:** Your local root CA certificate and private key live inside `certificates/` in your data directory. Do not share an extracted portable folder containing `data/certificates/` with others.
 
 ## Record a live stream
 
@@ -114,7 +116,7 @@ The mouse wheel scrolls the resource list without changing your selection. “�
 | Downloading or saving fails | Click “日志” (Logs) for the reason. If the message says a file was kept, find it at the location shown and keep it for now. See the troubleshooting guide below. |
 | The network stops working after an unexpected exit | Restart the app, wait for “代理运行中”, then quit with `Ctrl+Q`. If restoration fails, click “重试恢复并退出” (Retry restoration and quit). |
 
-Before upgrading, quit the old app and keep your `wx-mini-video.yaml` settings and `downloads` folder.
+Package-manager and one-line installer upgrades replace only the program directory while leaving your settings, certificates, and downloads in `~/.wx-mini-video/` untouched. For manual portable archives, quit the old app and keep your `data/` folder before upgrading.
 
 [Troubleshooting and configuration (Chinese)](https://github.com/muzijin701/wx-mini-video/blob/main/docs/guide.md#排障) · [Change log (Chinese)](https://github.com/muzijin701/wx-mini-video/blob/main/CHANGELOG.md) · [Third-party components and licenses](THIRD-PARTY-NOTICES.md)
 

@@ -30,7 +30,7 @@
   curl -fsSL https://raw.githubusercontent.com/muzijin701/wx-mini-video/main/install.sh | sh
   ```
 
-安装后可在终端直接输入 `wx-mini-video` 或短命令别名 **`wxmv`** 启动。
+安装后可在终端直接输入 `wx-mini-video` 或短命令别名 **`wxmv`** 启动（复用当前终端与窗口大小；程序目录与数据分离，配置、证书、日志与默认下载保存在 `~/.wx-mini-video/`）。
 
 ### 手动下载完整包
 
@@ -71,9 +71,11 @@ Windows 双击解压后的 `wx-mini-video.exe`；Mac 双击 `wx-mini-video.app`�
 
 ### 4. 打开文件夹，正常退出
 
-点“打开目录”查看文件。默认保存在程序旁的 `downloads` 文件夹，按**小程序编号 → 图片、视频等类型**分类存放；识别到资源名称时会直接用作文件名前缀，未识别到名称时使用类型、域名与短编号（仅直播录制保留时间戳）。
+点“打开目录”查看文件。默认保存在数据目录下的 `downloads` 文件夹（便携解压包为程序旁的 `data/downloads`，脚本或包管理器安装版为 `~/.wx-mini-video/downloads`），按**小程序编号 → 图片、视频等类型**分类存放；识别到资源名称时会直接用作文件名前缀，未识别到名称时使用类型、域名与短编号（仅直播录制保留时间戳）。
 
 用完点右下角“退出”，或按 `Ctrl+Q`，让程序恢复原来的系统代理设置。下载或录制中退出时，请按提示确认并等待保存完成。
+
+> **安全提醒：** 本地根证书与私钥保存在数据目录的 `certificates/` 中，请勿将包含 `data/certificates/` 的便携目录直接压缩分享给他人。
 
 ## 录制直播
 
@@ -112,7 +114,7 @@ Windows 双击解压后的 `wx-mini-video.exe`；Mac 双击 `wx-mini-video.app`�
 | 下载或保存失败 | 点“日志”查看原因。若提示文件已保留，按提示位置找到文件，暂时不要删除；更多方法见下方排障指南。 |
 | 意外关闭后网络不正常 | 重新运行程序，等“代理运行中”出现后，用 `Ctrl+Q` 正常退出；恢复失败时点“重试恢复并退出”。 |
 
-升级前先退出旧程序，并保留自己的 `wx-mini-video.yaml` 配置和 `downloads` 文件夹。
+通过包管理器或一键脚本安装时，升级会自动替换程序目录而不触碰 `~/.wx-mini-video/` 中的配置、证书与下载数据。使用手动下载的完整包升级前，请先退出旧程序并保留自己的 `data/` 文件夹。
 
 [详细排障与配置](https://github.com/muzijin701/wx-mini-video/blob/main/docs/guide.md#排障) · [更新记录](https://github.com/muzijin701/wx-mini-video/blob/main/CHANGELOG.md) · [第三方组件与许可](THIRD-PARTY-NOTICES.md)
 

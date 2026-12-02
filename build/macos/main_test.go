@@ -74,12 +74,12 @@ func TestPackagePreservesExecutableModeAndExcludesRuntimeData(t *testing.T) {
 		"ffmpeg/ffmpeg-arm64",
 	}
 	documents := []string{
-		"README.md", "wx-mini-video.yaml", "THIRD-PARTY-NOTICES.md",
+		"README.md", "THIRD-PARTY-NOTICES.md",
 		"wx-mini-video.app/Contents/Info.plist",
 		"wx-mini-video.app/Contents/Resources/logo.icns",
 		"ffmpeg/LICENSE.txt",
 	}
-	for _, name := range append(append([]string{}, executables...), append(append([]string{}, documents...), "downloads/private.pem")...) {
+	for _, name := range append(append([]string{}, executables...), append(append([]string{}, documents...), "downloads/private.pem", "data/config.json")...) {
 		path := filepath.Join(root, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -97,13 +97,20 @@ func TestPackagePreservesExecutableModeAndExcludesRuntimeData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer archive.Close()
-	if len(archive.File) != len(executables)+len(documents) {
+	if len(archive.File) != len(executables)+len(documents)+1 {
 		t.Fatalf("unexpected package contents: %d", len(archive.File))
 	}
 	modes := make(map[string]os.FileMode, len(archive.File))
+	foundEmptyDataDir := false
 	for _, file := range archive.File {
 		name := file.Name
 		modes[name] = file.Mode().Perm()
+		if name == "wx-mini-video-macos/data/" && file.FileInfo().IsDir() && file.UncompressedSize64 == 0 {
+			foundEmptyDataDir = true
+		}
+	}
+	if !foundEmptyDataDir {
+		t.Fatal("package missing empty data/ directory entry")
 	}
 	for _, name := range executables {
 		if got := modes["wx-mini-video-macos/"+name]; got != 0o755 {
@@ -117,6 +124,9 @@ func TestPackagePreservesExecutableModeAndExcludesRuntimeData(t *testing.T) {
 	}
 	if _, ok := modes["wx-mini-video-macos/downloads/private.pem"]; ok {
 		t.Fatal("package included runtime data")
+	}
+	if _, ok := modes["wx-mini-video-macos/data/config.json"]; ok {
+		t.Fatal("package included local data/config.json")
 	}
 }
 

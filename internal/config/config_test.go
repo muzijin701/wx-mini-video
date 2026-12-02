@@ -1,133 +1,223 @@
 package config
 
 import (
-	"github.com/spf13/viper"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
 	"github.com/MuZiJin701/wx-mini-video/internal/certificate"
 )
 
-func TestExplicitCertificatesNeverFallBackAndTakePriority(t *testing.T) {
-	viper.Reset()
-	t.Cleanup(viper.Reset)
-	cert, err := certificate.LoadOrCreate(t.TempDir())
+func TestResolveDataDirPortableThenHome(t *testing.T) {
+	root := t.TempDir()
+	progDir := filepath.Join(root, "program")
+	homeDir := filepath.Join(root, "home")
+	if err := os.MkdirAll(progDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(homeDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(progDir, "wx-mini-video.exe")
+
+	// No data/ next to executable -> installed mode ~/.wx-mini-video.
+	loc, err := ResolveDataDir(exe, homeDir)
+	if err != nil {
+		t.Fatalf("ResolveDataDir(home) unexpected error: %v", err)
+	}
+	if loc.Source != DataSourceHome || loc.Root != filepath.Join(homeDir, HomeDataDir) {
+		t.Fatalf("got %+v, want home data dir", loc)
+	}
+
+	// Create writable data/ next to executable -> portable mode wins.
+	portable := filepath.Join(progDir, "data")
+	if err := os.MkdirAll(portable, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	loc, err = ResolveDataDir(exe, homeDir)
+	if err != nil {
+		t.Fatalf("ResolveDataDir(portable) unexpected error: %v", err)
+	}
+	if loc.Source != DataSourcePortable || loc.Root != portable {
+		t.Fatalf("got %+v, want portable %q", loc, portable)
+	}
+}
+
+func TestResolveDataDirFailsWhenBothTiersUnavailable(t *testing.T) {
+	missingRoot := filepath.Join(t.TempDir(), "missing")
+	if _, err := ResolveDataDir(filepath.Join(missingRoot, "wx-mini-video.exe"), missingRoot); err == nil {
+		t.Fatal("expected error when neither portable data/ nor home directory is writable")
+	}
+}
+
+func TestMacBundleProgramDirResolvesOutsideApp(t *testing.T) {
+	root := t.TempDir()
+	exe := filepath.Join(root, "wx-mini-video.app", "Contents", "MacOS", "wx-mini-video")
+	if got := ProgramDir(exe); got != root {
+		t.Fatalf("ProgramDir() = %q, want %q", got, root)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	loc, err := ResolveDataDir(exe, filepath.Join(root, "home"))
+	if err != nil {
+		t.Fatalf("ResolveDataDir() error = %v", err)
+	}
+	if loc.Source != DataSourcePortable || loc.Root != filepath.Join(root, "data") {
+		t.Fatalf("got %+v, want portable data dir outside .app", loc)
+	}
+}
+
+func TestLoadOrCreateGeneratesDefaultConfigJSON(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "data")
+	cfg := NewInDataDir(dataDir, DataSourcePortable, "v0.3.0", "release")
+	if err := cfg.LoadOrCreate(); err != nil {
+		t.Fatalf("LoadOrCreate() error = %v", err)
+	}
+	if !cfg.Existing {
+		t.Fatal("expected Existing=true after LoadOrCreate")
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, ConfigFileName)); err != nil {
+		t.Fatalf("config.json not created: %v", err)
+	}
+	settings := cfg.Settings()
+	if settings.DataDir != dataDir || settings.DataSource != DataSourcePortable {
+		t.Fatalf("settings data location = (%q, %q)", settings.DataDir, settings.DataSource)
+	}
+	if settings.Appearance != "system" || settings.ProxyPort != 2023 || settings.SegmentConcurrency != 6 {
+		t.Fatalf("unexpected defaults: %+v", settings)
+	}
+	if settings.DownloadDir != filepath.Join(dataDir, "downloads") {
+		t.Fatalf("default DownloadDir = %q", settings.DownloadDir)
+	}
+}
+
+func TestLoadOrCreateRejectsInvalidConfigs(t *testing.T) {
+	cases := []struct {
+		name    string
+		content string
+	}{
+		{"unknown top key", `{"version":1,"unknown":true}`},
+		{"unknown nested key", `{"version":1,"target":{"app_id":"wx1","name":"legacy"}}`},
+		{"duplicate key", `{"version":1,"appearance":"dark","appearance":"light"}`},
+		{"duplicate nested key", `{"version":1,"proxy":{"port":2023,"port":2024}}`},
+		{"bad version", `{"version":2}`},
+		{"bad appearance", `{"version":1,"appearance":"rainbow"}`},
+		{"bad port", `{"version":1,"proxy":{"port":70000}}`},
+		{"bad mode", `{"version":1,"download":{"mode":"fast"}}`},
+		{"unpaired cert", `{"version":1,"cert":{"file":"a.pem"}}`},
+		{"non object root", `[1,2,3]`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dataDir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dataDir, ConfigFileName), []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg := NewInDataDir(dataDir, DataSourceHome, "test", "debug")
+			if err := cfg.LoadOrCreate(); err == nil {
+				t.Fatalf("LoadOrCreate() accepted invalid config: %s", tc.content)
+			}
+		})
+	}
+}
+
+func TestUpdateAppearancePersistsAtomically(t *testing.T) {
+	dataDir := t.TempDir()
+	cfg := NewInDataDir(dataDir, DataSourceHome, "test", "debug")
+	if err := cfg.LoadOrCreate(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.UpdateAppearance("dark"); err != nil {
+		t.Fatalf("UpdateAppearance() error = %v", err)
+	}
+	reloaded := NewInDataDir(dataDir, DataSourceHome, "test", "debug")
+	if err := reloaded.LoadOrCreate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := reloaded.Settings().Appearance; got != "dark" {
+		t.Fatalf("reloaded Appearance = %q, want dark", got)
+	}
+	if err := reloaded.UpdateAppearance("invalid"); err == nil {
+		t.Fatal("UpdateAppearance should reject invalid appearance")
+	}
+}
+
+func TestExplicitCertificatesNeverFallBackAndDefaultInDataDir(t *testing.T) {
+	certDir := t.TempDir()
+	cert, err := certificate.LoadOrCreate(certDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	certPath, keyPath := filepath.Join(dir, "custom.pem"), filepath.Join(dir, "custom.key")
+	customDir := t.TempDir()
+	certPath, keyPath := filepath.Join(customDir, "custom.pem"), filepath.Join(customDir, "custom.key")
 	if err := os.WriteFile(certPath, cert.Cert, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(keyPath, cert.PrivateKey, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	viper.Set("cert.file", certPath)
-	if _, err := LoadCertFiles(); err == nil {
-		t.Fatal("incomplete configuration silently fell back")
+
+	dataDir := t.TempDir()
+	cfgPath := filepath.Join(dataDir, ConfigFileName)
+	if err := os.WriteFile(cfgPath, []byte(`{"version":1,"cert":{"file":"`+filepath.ToSlash(certPath)+`","key":"`+filepath.ToSlash(filepath.Join(customDir, "missing.key"))+`"}}`), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	viper.Set("cert.key", filepath.Join(dir, "missing.key"))
-	if _, err := LoadCertFiles(); err == nil {
+	cfg := NewInDataDir(dataDir, DataSourcePortable, "test", "debug")
+	if err := cfg.LoadOrCreate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := cfg.LoadCertFiles(); err == nil {
 		t.Fatal("missing explicit private key silently fell back")
 	}
-	viper.Set("cert.key", keyPath)
-	got, err := LoadCertFiles()
-	if err != nil || string(got.Cert) != string(cert.Cert) {
-		t.Fatalf("explicit root not selected: %v", err)
+
+	if err := os.WriteFile(cfgPath, []byte(`{"version":1,"cert":{"file":"`+filepath.ToSlash(certPath)+`","key":"`+filepath.ToSlash(keyPath)+`"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.LoadOrCreate(); err != nil {
+		t.Fatal(err)
+	}
+	got, warn, err := cfg.LoadCertFiles()
+	if err != nil || warn != "" || string(got.Cert) != string(cert.Cert) {
+		t.Fatalf("explicit root not selected: warn=%q err=%v", warn, err)
+	}
+
+	defaultDir := t.TempDir()
+	defaultCfg := NewInDataDir(defaultDir, DataSourcePortable, "test", "debug")
+	if err := defaultCfg.LoadOrCreate(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := defaultCfg.LoadCertFiles(); err != nil {
+		t.Fatalf("default LoadCertFiles() error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(defaultDir, "certificates", "root-ca.pem")); err != nil {
+		t.Fatalf("expected root-ca.pem inside data dir: %v", err)
 	}
 }
 
-func TestSettingsReadsTargetFromConfig(t *testing.T) {
-	dir := t.TempDir()
-	configPath := filepath.Join(dir, "wx-mini-video.yaml")
-	// target.name 是旧版配置项：仍可被读取但不注册、不进入数据模型。
-	if err := os.WriteFile(configPath, []byte("target:\n  appID: \"wx123\"\n  name: \"测试小程序\"\n"), 0o644); err != nil {
+func TestSettingsKeepsExplicitDownloadDirAndPaths(t *testing.T) {
+	dataDir := t.TempDir()
+	explicit := filepath.Join(t.TempDir(), "media")
+	raw := `{"version":1,"download":{"dir":"` + filepath.ToSlash(explicit) + `"},"target":{"app_id":"wx123"}}`
+	if err := os.WriteFile(filepath.Join(dataDir, ConfigFileName), []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(EnvConfigPath, configPath)
-
-	cfg := New("test", "debug")
-	if err := cfg.LoadConfig(); err != nil {
+	cfg := NewInDataDir(dataDir, DataSourceHome, "test", "debug")
+	if err := cfg.LoadOrCreate(); err != nil {
 		t.Fatal(err)
 	}
 	settings := cfg.Settings()
+	if settings.DownloadDir != filepath.ToSlash(explicit) && !strings.EqualFold(settings.DownloadDir, explicit) {
+		t.Fatalf("DownloadDir = %q, want %q", settings.DownloadDir, explicit)
+	}
 	if settings.Target.AppID != "wx123" {
 		t.Fatalf("AppID = %q", settings.Target.AppID)
 	}
-	for _, item := range GetSchema() {
-		if item.Key == "target.name" {
-			t.Fatal("target.name should no longer be registered")
-		}
-	}
-}
-
-func TestSettingsAllowsEmptyTarget(t *testing.T) {
-	dir := t.TempDir()
-	configPath := filepath.Join(dir, "wx-mini-video.yaml")
-	if err := os.WriteFile(configPath, []byte("target:\n  appID: \"\"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv(EnvConfigPath, configPath)
-
-	cfg := New("test", "debug")
-	if err := cfg.LoadConfig(); err != nil {
-		t.Fatal(err)
-	}
-	settings := cfg.Settings()
-	if settings.Target.AppID != "" {
-		t.Fatalf("AppID = %q", settings.Target.AppID)
-	}
-}
-
-func TestSettingsUsesPortableDirectoryForDefaultDownloads(t *testing.T) {
-	dir := t.TempDir()
-	configPath := filepath.Join(dir, "wx-mini-video.yaml")
-	if err := os.WriteFile(configPath, []byte("download:\n  dir: \"\"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv(EnvConfigPath, configPath)
-
-	cfg := New("test", "debug")
-	if err := cfg.LoadConfig(); err != nil {
-		t.Fatal(err)
-	}
-	if got, want := cfg.Settings().DownloadDir, filepath.Join(dir, "downloads"); got != want {
-		t.Fatalf("DownloadDir = %q, want portable directory %q", got, want)
-	}
-}
-
-func TestSettingsKeepsExplicitDownloadDirectory(t *testing.T) {
-	dir := t.TempDir()
-	configPath := filepath.Join(dir, "wx-mini-video.yaml")
-	if err := os.WriteFile(configPath, []byte("download:\n  dir: D:/media\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv(EnvConfigPath, configPath)
-
-	cfg := New("test", "debug")
-	if err := cfg.LoadConfig(); err != nil {
-		t.Fatal(err)
-	}
-	if got := cfg.Settings().DownloadDir; got != "D:/media" {
-		t.Fatalf("DownloadDir = %q, want explicit directory", got)
-	}
-}
-
-func TestMacBundleKeepsConfigAndDownloadsOutsideSignedApplication(t *testing.T) {
-	root := t.TempDir()
-	bin := filepath.Join(root, "wx-mini-video.app", "Contents", "MacOS")
-	if got := portableConfigDirectory(bin); got != root {
-		t.Fatalf("portable root = %q, want %q", got, root)
-	}
-	if got := resolveDownloadDir("", portableConfigDirectory(bin)); got != filepath.Join(root, "downloads") {
-		t.Fatal("downloads would modify the signed application")
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := certificateBaseDir("darwin"); err != nil || got != filepath.Join(home, "Library", "Application Support") {
-		t.Fatalf("CA directory = %q, %v", got, err)
+	if cfg.HistoryPath() != filepath.Join(dataDir, "history.jsonl") ||
+		cfg.FFmpegLogsDir() != filepath.Join(dataDir, "logs", "ffmpeg") ||
+		cfg.ToolsDir() != filepath.Join(dataDir, "tools") ||
+		cfg.PublicCertPath() != filepath.Join(dataDir, "WxMiniVideoRoot.cer") {
+		t.Fatalf("unexpected data dir subpaths: %s", dataDir)
 	}
 }

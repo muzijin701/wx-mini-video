@@ -33,7 +33,9 @@ class StartupDiagnosticsTests(unittest.TestCase):
 
     def test_failure_reason_survives_long_frames_and_partial_terminal_output(self):
         with tempfile.TemporaryDirectory() as directory:
-            log = pathlib.Path(directory) / "wx-mini-video.log"
+            log_dir = pathlib.Path(directory) / "logs"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            log = log_dir / "app.log"
             log.write_text("启动失败: keychain unavailable", encoding="utf-8")
             output = ("old frame" * 1000 + "代理启动失败").encode("utf-8")
             text = verifier.startup_diagnostics(output, directory)

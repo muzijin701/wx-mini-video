@@ -2,13 +2,12 @@
 $ErrorActionPreference = "Stop"
 
 $Repo = if ($env:WX_MINI_VIDEO_REPO) { $env:WX_MINI_VIDEO_REPO } else { "muzijin701/wx-mini-video" }
-$InstallDir = if ($env:WX_MINI_VIDEO_INSTALL_DIR) { $env:WX_MINI_VIDEO_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "wx-mini-video" }
+$InstallDir = if ($env:WX_MINI_VIDEO_INSTALL_DIR) { $env:WX_MINI_VIDEO_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "Programs\wx-mini-video" }
 $LocalArchive = $env:WX_MINI_VIDEO_ARCHIVE
 $NoModifyPath = $env:WX_MINI_VIDEO_NO_MODIFY_PATH -eq "1"
 
 $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("wx-mini-video-install-" + [System.Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
-$BackupDir = Join-Path $TempDir "backup"
 $ExtractDir = Join-Path $TempDir "extract"
 
 try {
@@ -25,22 +24,32 @@ try {
         $ArchivePath = Join-Path $TempDir $Asset.name
         Write-Host "Downloading $($Asset.name)..."
         Invoke-WebRequest -Uri $Asset.browser_download_url -OutFile $ArchivePath
-    }
 
-    # Preserve existing portable user config and downloads across upgrades
-    if (Test-Path $InstallDir) {
-        New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
-        foreach ($item in @("wx-mini-video.yaml", "downloads")) {
-            $existing = Join-Path $InstallDir $item
-            if (Test-Path $existing) {
-                Move-Item -Path $existing -Destination (Join-Path $BackupDir $item) -Force
+        $SumsAsset = $Release.assets | Where-Object { $_.name -eq "SHA256SUMS.txt" } | Select-Object -First 1
+        if ($SumsAsset) {
+            $SumsPath = Join-Path $TempDir "SHA256SUMS.txt"
+            Invoke-WebRequest -Uri $SumsAsset.browser_download_url -OutFile $SumsPath
+            $ExpectedHash = $null
+            foreach ($line in (Get-Content -Path $SumsPath -Encoding UTF8)) {
+                if ($line -match '^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$') {
+                    if ($Matches[2] -eq $Asset.name) {
+                        $ExpectedHash = $Matches[1].ToLowerInvariant()
+                        break
+                    }
+                }
             }
+            if (-not $ExpectedHash) {
+                throw "Checksum entry for '$($Asset.name)' not found in SHA256SUMS.txt."
+            }
+            $ActualHash = (Get-FileHash -Algorithm SHA256 -Path $ArchivePath).Hash.ToLowerInvariant()
+            if ($ActualHash -ne $ExpectedHash) {
+                throw "SHA256 verification failed for $($Asset.name): expected $ExpectedHash, got $ActualHash."
+            }
+            Write-Host "Verified SHA256 checksum."
         }
-        Remove-Item -Path $InstallDir -Recurse -Force
     }
-    New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 
-    Write-Host "Extracting to $InstallDir..."
+    Write-Host "Extracting archive..."
     New-Item -ItemType Directory -Force -Path $ExtractDir | Out-Null
     Expand-Archive -Path $ArchivePath -DestinationPath $ExtractDir -Force
 
@@ -50,19 +59,57 @@ try {
     } else {
         $ExtractDir
     }
-    Get-ChildItem -Path $sourceRoot -Force | ForEach-Object {
-        Move-Item -Path $_.FullName -Destination (Join-Path $InstallDir $_.Name) -Force
+    if (-not (Test-Path (Join-Path $sourceRoot "wx-mini-video.exe"))) {
+        throw "Archive verification failed: wx-mini-video.exe not found in extracted package."
     }
 
-    foreach ($item in @("wx-mini-video.yaml", "downloads")) {
-        $backedUp = Join-Path $BackupDir $item
-        if (Test-Path $backedUp) {
-            $dest = Join-Path $InstallDir $item
-            if (Test-Path $dest) {
-                Remove-Item -Path $dest -Recurse -Force
-            }
-            Move-Item -Path $backedUp -Destination $dest -Force
+    # Installed binaries store config, certificates, logs, and default downloads in ~/.wx-mini-video.
+    $BundledDataDir = Join-Path $sourceRoot "data"
+    if (Test-Path $BundledDataDir) {
+        Remove-Item -Path $BundledDataDir -Recurse -Force
+    }
+
+    $ParentDir = Split-Path -Parent $InstallDir
+    if ($ParentDir) {
+        New-Item -ItemType Directory -Force -Path $ParentDir | Out-Null
+    }
+
+    $BackupDir = $null
+    $AllowedEntries = @("wx-mini-video.exe", "wxmv.cmd", "ffmpeg", "readme.md", "third-party-notices.md", ".wx-mini-video-install")
+    if (Test-Path $InstallDir) {
+        if (-not (Test-Path $InstallDir -PathType Container)) {
+            throw "Install path '$InstallDir' exists and is not a directory."
         }
+        foreach ($item in (Get-ChildItem -Force -Path $InstallDir)) {
+            if ($AllowedEntries -notcontains $item.Name.ToLowerInvariant()) {
+                throw "Refusing to overwrite non-empty directory '$InstallDir' containing unrelated entry '$($item.Name)'. Use a dedicated subdirectory such as '$env:LOCALAPPDATA\Programs\wx-mini-video'."
+            }
+        }
+        $BackupDir = "$InstallDir.bak-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
+        try {
+            Move-Item -Path $InstallDir -Destination $BackupDir -ErrorAction Stop
+        } catch {
+            throw "Failed to move existing installation '$InstallDir' (is wx-mini-video still running? Stop it and retry): $($_.Exception.Message)"
+        }
+    }
+
+    Write-Host "Installing to $InstallDir..."
+    try {
+        New-Item -ItemType Directory -Force -Path $InstallDir -ErrorAction Stop | Out-Null
+        Get-ChildItem -Force -Path $sourceRoot | Copy-Item -Destination $InstallDir -Recurse -Force -ErrorAction Stop
+        $MarkerPath = Join-Path $InstallDir ".wx-mini-video-install"
+        Set-Content -Path $MarkerPath -Value "wx-mini-video" -Encoding UTF8
+        $AliasPath = Join-Path $InstallDir "wxmv.cmd"
+        Set-Content -Path $AliasPath -Value "@echo off`r`n`"%~dp0wx-mini-video.exe`" %*" -Encoding Ascii
+        if ($BackupDir -and (Test-Path $BackupDir)) {
+            Remove-Item -Path $BackupDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    } catch {
+        Remove-Item -Path $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
+        if ($BackupDir -and (Test-Path $BackupDir)) {
+            Move-Item -Path $BackupDir -Destination $InstallDir -ErrorAction SilentlyContinue
+        }
+        throw
     }
 
     if (-not $NoModifyPath) {
@@ -84,10 +131,9 @@ try {
         throw "Installation verification failed: $ExePath not found."
     }
 
-    $AliasPath = Join-Path $InstallDir "wxmv.cmd"
-    Set-Content -Path $AliasPath -Value "@echo off`r`n`"%~dp0wx-mini-video.exe`" %*" -Encoding Ascii
-
     Write-Host "Installed wx-mini-video successfully!"
+    Write-Host "Program directory: $InstallDir"
+    Write-Host "Data directory:    $HOME\.wx-mini-video"
     Write-Host "Run: wx-mini-video (or short alias: wxmv)"
 } finally {
     if (Test-Path $TempDir) {

@@ -2,11 +2,11 @@ package tui
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/spf13/viper"
 
 	"github.com/MuZiJin701/wx-mini-video/internal/certificate"
 )
@@ -19,13 +19,15 @@ func TestSkipCertificateChecksAlsoSkipsLegacyRootLookup(t *testing.T) {
 		checked = true
 		return false, errors.New("keychain unavailable")
 	}
-	viper.Reset()
-	t.Cleanup(viper.Reset)
-	// Stop before preparing a real certificate or opening a proxy.
-	viper.Set("cert.file", "missing-test-cert.pem")
-	viper.Set("cert.key", "missing-test-key.pem")
 	m := testModel(t)
-	m.runtime.Settings.ProxySkipRootCert = true
+	// Stop before preparing a real certificate or opening a proxy.
+	if err := os.WriteFile(m.runtime.Config.FullPath, []byte(`{"version":1,"proxy":{"skip_install_root_cert":true},"cert":{"file":"missing-test-cert.pem","key":"missing-test-key.pem"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.runtime.Config.LoadOrCreate(); err != nil {
+		t.Fatal(err)
+	}
+	m.runtime.Settings = m.runtime.Config.Settings()
 	msg := m.startProxy().(startMsg)
 	if checked || msg.legacy || msg.err == nil || !strings.Contains(msg.err.Error(), "读取 cert.file 失败") {
 		t.Fatalf("skip setting still accessed trust store: checked=%v legacy=%v err=%v", checked, msg.legacy, msg.err)

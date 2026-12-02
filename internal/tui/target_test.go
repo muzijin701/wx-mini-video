@@ -37,12 +37,17 @@ func (c *targetProxyContext) SetStatusCode(int)                   {}
 
 func targetRuntime(t *testing.T) *app.Runtime {
 	t.Helper()
-	dir := t.TempDir()
-	return &app.Runtime{
-		Settings:   config.AppSettings{DownloadDir: dir, ProxyHostname: "127.0.0.1"},
-		Store:      miniprogram.NewStore(),
-		Downloader: minidownload.New(dir),
+	dataDir := filepath.Join(t.TempDir(), "data")
+	cfg := config.NewInDataDir(dataDir, config.DataSourcePortable, "test", "debug")
+	if err := cfg.LoadOrCreate(); err != nil {
+		t.Fatal(err)
 	}
+	rt := app.NewRuntime(cfg)
+	t.Cleanup(func() { _ = rt.Close() })
+	if err := os.MkdirAll(rt.Settings.DownloadDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return rt
 }
 
 // testModel 返回启动初始状态：统一目标选择区展开、输入框聚焦。
@@ -56,7 +61,7 @@ func testModel(t *testing.T) model {
 		width:          100,
 		height:         30,
 		category:       categoryAll,
-		appearance:     ui.LoadAppearance(runtime.Settings.DownloadDir),
+		appearance:     ui.ParseAppearance(runtime.Settings.Appearance),
 		targetExpanded: true,
 		focus:          focusInput,
 	}
@@ -73,7 +78,7 @@ func testModelWith(t *testing.T, runtime *app.Runtime) model {
 		width:          100,
 		height:         30,
 		category:       categoryAll,
-		appearance:     ui.LoadAppearance(runtime.Settings.DownloadDir),
+		appearance:     ui.ParseAppearance(runtime.Settings.Appearance),
 		targetExpanded: true,
 		focus:          focusInput,
 	}

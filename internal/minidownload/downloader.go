@@ -21,6 +21,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/MuZiJin701/wx-mini-video/internal/logging"
 	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
 )
 
@@ -68,10 +69,12 @@ type DownloadHistory struct {
 }
 
 type Downloader struct {
-	Dir        string
-	FFmpegPath string
-	Client     *http.Client
-	OnProgress func(Progress)
+	Dir          string
+	HistoryPath  string
+	FFmpegLogDir string
+	FFmpegPath   string
+	Client       *http.Client
+	OnProgress   func(Progress)
 	// OnLiveResolved 在下载前已知直播、以及下载后按实际响应修正直播状态时回调，
 	// 供界面按候选身份回写 Live 标记；candidateID 是候选 ID，live 是最终判定。
 	OnLiveResolved     func(candidateID string, live bool)
@@ -591,22 +594,38 @@ func (d *Downloader) runFFmpeg(ctx context.Context, candidate miniprogram.Candid
 		return nil
 	}
 	errText := redactFFmpegOutput(strings.TrimSpace(output.String()), candidate.URL, candidate.Headers)
-	logPath := ffmpegLogPath(d.Dir, candidate.ID)
+	logPath := d.ffmpegLogPath(candidate.ID)
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
 		return fmt.Errorf("%s", extractFFmpegError(errText))
 	}
 	if writeErr := os.WriteFile(logPath, []byte(errText), 0o644); writeErr == nil {
+		_ = logging.PruneLogDir(filepath.Dir(logPath), logging.MaxFFmpegLogs)
 		return fmt.Errorf("完整日志: %s\n%s", logPath, extractFFmpegError(errText))
 	}
 	return fmt.Errorf("%s", extractFFmpegError(errText))
 }
 
-func ffmpegLogPath(dir, candidateID string) string {
+func (d *Downloader) ffmpegLogPath(candidateID string) string {
+	base := strings.TrimSpace(d.FFmpegLogDir)
+	if base == "" {
+		base = filepath.Join(d.Dir, ".ffmpeg")
+	}
+	return filepath.Join(base, ffmpegLogFileName(candidateID)+".log")
+}
+
+func ffmpegLogFileName(candidateID string) string {
 	name := safeOutputName(strings.TrimSpace(candidateID))
 	if name == "" || name == "wx-mini-video" {
-		name = "ffmpeg"
+		return "ffmpeg"
 	}
-	return filepath.Join(dir, ".ffmpeg", name+".log")
+	return name
+}
+
+func (d *Downloader) historyFilePath() string {
+	if custom := strings.TrimSpace(d.HistoryPath); custom != "" {
+		return custom
+	}
+	return filepath.Join(d.Dir, "history.jsonl")
 }
 
 func redactFFmpegOutput(output, resourceURL string, headers map[string]string) string {
@@ -1500,7 +1519,11 @@ func (d *Downloader) appendHistory(candidate miniprogram.Candidate, outputPath, 
 	}
 	d.historyMu.Lock()
 	defer d.historyMu.Unlock()
-	file, err := os.OpenFile(filepath.Join(d.Dir, "history.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	historyPath := d.historyFilePath()
+	if err := os.MkdirAll(filepath.Dir(historyPath), 0o755); err != nil {
+		return err
+	}
+	file, err := os.OpenFile(historyPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		return err
 	}

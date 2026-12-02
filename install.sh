@@ -23,8 +23,11 @@ if [ -n "$LOCAL_ARCHIVE" ]; then
   ARCHIVE_PATH="$LOCAL_ARCHIVE"
 else
   API_URL="https://api.github.com/repos/$REPO/releases/latest"
+  RELEASE_JSON="$TMP_DIR/release.json"
   echo "Fetching latest release metadata from $REPO..."
-  ASSET_URL="$(curl -fsSL "$API_URL" | grep -Eo 'https://[^"]+wx-mini-video-macos-universal-unsigned\.zip' | head -n 1 || true)"
+  curl -fsSL "$API_URL" -o "$RELEASE_JSON"
+
+  ASSET_URL="$(grep -Eo 'https://[^"]+wx-mini-video-macos-universal-unsigned\.zip' "$RELEASE_JSON" | head -n 1 || true)"
   if [ -z "$ASSET_URL" ]; then
     echo "Error: Could not find macOS release asset in $REPO." >&2
     exit 1
@@ -32,21 +35,35 @@ else
   ARCHIVE_PATH="$TMP_DIR/wx-mini-video-macos.zip"
   echo "Downloading $ASSET_URL..."
   curl -fsSL "$ASSET_URL" -o "$ARCHIVE_PATH"
-fi
 
-BACKUP_DIR="$TMP_DIR/backup"
-EXTRACT_DIR="$TMP_DIR/extract"
-mkdir -p "$BACKUP_DIR" "$EXTRACT_DIR"
-
-if [ -d "$INSTALL_DIR" ]; then
-  for item in wx-mini-video.yaml downloads; do
-    if [ -e "$INSTALL_DIR/$item" ]; then
-      mv "$INSTALL_DIR/$item" "$BACKUP_DIR/$item"
+  SUMS_URL="$(grep -Eo 'https://[^"]+/SHA256SUMS\.txt' "$RELEASE_JSON" | head -n 1 || true)"
+  if [ -n "$SUMS_URL" ]; then
+    SUMS_PATH="$TMP_DIR/SHA256SUMS.txt"
+    curl -fsSL "$SUMS_URL" -o "$SUMS_PATH"
+    ASSET_NAME="${ASSET_URL##*/}"
+    EXPECTED_HASH="$(awk -v target="$ASSET_NAME" '$2 == target || $2 == "*" target { print $1; exit }' "$SUMS_PATH" | tr '[:upper:]' '[:lower:]')"
+    if [ -z "$EXPECTED_HASH" ]; then
+      echo "Error: Checksum entry for '$ASSET_NAME' not found in SHA256SUMS.txt." >&2
+      exit 1
     fi
-  done
-  rm -rf "$INSTALL_DIR"
+    if command -v shasum >/dev/null 2>&1; then
+      ACTUAL_HASH="$(shasum -a 256 "$ARCHIVE_PATH" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')"
+    elif command -v sha256sum >/dev/null 2>&1; then
+      ACTUAL_HASH="$(sha256sum "$ARCHIVE_PATH" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')"
+    else
+      echo "Error: Neither shasum nor sha256sum is available to verify archive checksum." >&2
+      exit 1
+    fi
+    if [ "$ACTUAL_HASH" != "$EXPECTED_HASH" ]; then
+      echo "Error: SHA256 verification failed for $ASSET_NAME (expected $EXPECTED_HASH, got $ACTUAL_HASH)." >&2
+      exit 1
+    fi
+    echo "Verified SHA256 checksum."
+  fi
 fi
 
+EXTRACT_DIR="$TMP_DIR/extract"
+mkdir -p "$EXTRACT_DIR"
 unzip -q "$ARCHIVE_PATH" -d "$EXTRACT_DIR"
 if [ -d "$EXTRACT_DIR/wx-mini-video-macos" ]; then
   SRC_DIR="$EXTRACT_DIR/wx-mini-video-macos"
@@ -54,20 +71,63 @@ else
   SRC_DIR="$EXTRACT_DIR"
 fi
 
-mkdir -p "$INSTALL_DIR" "$BIN_DIR"
-cp -R "$SRC_DIR"/. "$INSTALL_DIR"/
+if [ ! -f "$SRC_DIR/wx-mini-video.app/Contents/MacOS/wx-mini-video" ]; then
+  echo "Error: Archive verification failed: wx-mini-video executable not found." >&2
+  exit 1
+fi
+
+# Installed binaries use ~/.wx-mini-video instead of portable data/ next to the executable.
+rm -rf "$SRC_DIR/data"
+
+PARENT_DIR="$(dirname "$INSTALL_DIR")"
+mkdir -p "$PARENT_DIR" "$BIN_DIR"
+
+BACKUP_DIR=""
+if [ -e "$INSTALL_DIR" ]; then
+  if [ ! -d "$INSTALL_DIR" ]; then
+    echo "Error: Install path '$INSTALL_DIR' exists and is not a directory." >&2
+    exit 1
+  fi
+  for entry in "$INSTALL_DIR"/* "$INSTALL_DIR"/.*; do
+    [ -e "$entry" ] || [ -L "$entry" ] || continue
+    base="$(basename "$entry")"
+    case "$base" in
+      .|..|wx-mini-video.app|ffmpeg|README.md|THIRD-PARTY-NOTICES.md|.wx-mini-video-install) ;;
+      *)
+        echo "Error: Refusing to overwrite non-empty directory '$INSTALL_DIR' containing unrelated entry '$base'. Use a dedicated subdirectory." >&2
+        exit 1
+        ;;
+    esac
+  done
+  BACKUP_DIR="${INSTALL_DIR}.bak.$$"
+  rm -rf "$BACKUP_DIR"
+  if ! mv "$INSTALL_DIR" "$BACKUP_DIR"; then
+    echo "Error: Failed to move existing installation '$INSTALL_DIR' (stop running wx-mini-video processes and retry)." >&2
+    exit 1
+  fi
+fi
+
+restore_backup() {
+  rm -rf "$INSTALL_DIR"
+  if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
+    mv "$BACKUP_DIR" "$INSTALL_DIR" >/dev/null 2>&1 || true
+  fi
+}
+
+if ! mkdir -p "$INSTALL_DIR" || ! cp -R "$SRC_DIR"/. "$INSTALL_DIR"/; then
+  restore_backup
+  echo "Error: Failed to install into '$INSTALL_DIR'." >&2
+  exit 1
+fi
+if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
+  rm -rf "$BACKUP_DIR"
+fi
+printf '%s\n' "wx-mini-video" > "$INSTALL_DIR/.wx-mini-video-install"
 
 chmod +x "$INSTALL_DIR/wx-mini-video.app/Contents/MacOS/wx-mini-video"
 if [ -d "$INSTALL_DIR/ffmpeg" ]; then
   chmod +x "$INSTALL_DIR"/ffmpeg/ffmpeg-* 2>/dev/null || true
 fi
-
-for item in wx-mini-video.yaml downloads; do
-  if [ -e "$BACKUP_DIR/$item" ]; then
-    rm -rf "$INSTALL_DIR/$item"
-    mv "$BACKUP_DIR/$item" "$INSTALL_DIR/$item"
-  fi
-done
 
 ln -sf "$INSTALL_DIR/wx-mini-video.app/Contents/MacOS/wx-mini-video" "$BIN_DIR/wx-mini-video"
 ln -sf "$INSTALL_DIR/wx-mini-video.app/Contents/MacOS/wx-mini-video" "$BIN_DIR/wxmv"
@@ -82,4 +142,6 @@ if [ "$NO_MODIFY_PATH" != "1" ]; then
 fi
 
 echo "Installed wx-mini-video (macOS unsigned preview) successfully!"
+echo "Program directory: $INSTALL_DIR"
+echo "Data directory:    $HOME/.wx-mini-video"
 echo "Run: $BIN_DIR/wx-mini-video (or short alias: $BIN_DIR/wxmv, or open \"$INSTALL_DIR/wx-mini-video.app\")"

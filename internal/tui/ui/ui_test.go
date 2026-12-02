@@ -1,54 +1,19 @@
 package ui
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
-func TestAppearanceRoundTripAndFallback(t *testing.T) {
-	dir := t.TempDir()
-	if got := LoadAppearance(dir); got != AppearanceSystem {
-		t.Fatalf("missing ui.json should load system, got %q", got)
-	}
+func TestParseAppearanceAndFallback(t *testing.T) {
 	for _, mode := range []AppearanceMode{AppearanceSystem, AppearanceLight, AppearanceDark} {
-		if err := SaveAppearance(dir, mode); err != nil {
-			t.Fatalf("save %q: %v", mode, err)
-		}
-		if got := LoadAppearance(dir); got != mode {
-			t.Fatalf("load after save %q = %q", mode, got)
+		if got := ParseAppearance(string(mode)); got != mode {
+			t.Fatalf("ParseAppearance(%q) = %q", mode, got)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dir, AppearanceFileName), []byte("{invalid"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got := LoadAppearance(dir); got != AppearanceSystem {
-		t.Fatalf("invalid ui.json should fall back to system, got %q", got)
-	}
-	if err := os.WriteFile(filepath.Join(dir, AppearanceFileName), []byte(`{"appearance":"rainbow"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got := LoadAppearance(dir); got != AppearanceSystem {
-		t.Fatalf("unknown appearance should fall back to system, got %q", got)
-	}
-}
-
-func TestAppearanceFileIsJSON(t *testing.T) {
-	dir := t.TempDir()
-	if err := SaveAppearance(dir, AppearanceDark); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(filepath.Join(dir, AppearanceFileName))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var decoded map[string]string
-	if err := json.Unmarshal(data, &decoded); err != nil {
-		t.Fatalf("ui.json is not valid JSON: %v", err)
-	}
-	if decoded["appearance"] != "dark" {
-		t.Fatalf("unexpected ui.json content: %s", data)
+	for _, raw := range []string{"", "rainbow", " invalid "} {
+		if got := ParseAppearance(raw); got != AppearanceSystem {
+			t.Fatalf("ParseAppearance(%q) = %q, want system", raw, got)
+		}
 	}
 }
 

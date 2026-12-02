@@ -1,6 +1,6 @@
 # 下载产物按目标 AppID 与资源类型分类
 
-状态：已实施（2026-10-25）。修订 [ADR 0002](0002-portable-runtime-data.md) 中「下载目录平铺保存媒体」的布局描述。本日后续[需求修订](../tui-alignment-requirements.md)新增直播目录、将 m3u8 目录改为分段媒体；目录修订已按该需求实施，差异与后续项见文末“实施记录”。文件命名规则由 [ADR 0014](0014-purple-flat-ui-and-readable-names.md) 修订。
+状态：已实施（2026-10-25）。修订 [ADR 0002](0002-portable-runtime-data.md) 中「下载目录平铺保存媒体」的布局描述；其中“运行时文件留根在 `downloads/`”条款已由 [ADR 0015](0015-two-dir-layout-config-json-and-bounded-logs.md) 替代（2026-12-02），所有非媒体文件迁入数据目录，两级媒体分类语义不变。本日后续[需求修订](../tui-alignment-requirements.md)新增直播目录、将 m3u8 目录改为分段媒体；目录修订已按该需求实施，差异与后续项见文末“实施记录”。文件命名规则由 [ADR 0014](0014-purple-flat-ui-and-readable-names.md) 修订。
 
 ## 背景
 

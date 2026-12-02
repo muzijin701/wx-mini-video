@@ -14,13 +14,15 @@ import (
 func TestConsoleStartupEntersTerminalOnce(t *testing.T) {
 	executable := `D:\便携;目录 & 视频\wx-mini-video.exe`
 	directory := `D:\工作;目录\`
-	args := []string{configPathArg + `D:\配置;文件\settings.yaml`, "quoted\"value"}
+	args := []string{"--debug", "quoted\"value"}
 	var launchedExe string
 	var launchedArgs []string
 	launches := 0
 	env := consoleEnvironment{
-		executable: executable, directory: directory,
-		findTerminal: func() (string, error) { return `C:\WindowsApps\wt.exe`, nil },
+		executable:          executable,
+		directory:           directory,
+		consoleProcessCount: 1,
+		findTerminal:        func() (string, error) { return `C:\WindowsApps\wt.exe`, nil },
 		launch: func(exe string, args []string, dir string) error {
 			launches++
 			launchedExe, launchedArgs = exe, append([]string(nil), args...)
@@ -35,7 +37,7 @@ func TestConsoleStartupEntersTerminalOnce(t *testing.T) {
 		t.Fatalf("startup did not enter Terminal: relaunched=%v, err=%v", relaunched, err)
 	}
 	want := []string{"-w", "new", "new-tab", "-d", `D:\工作\;目录\`, `D:\便携\;目录 & 视频\wx-mini-video.exe`, terminalChildArg,
-		`--wx-mini-video-config=D:\配置\;文件\settings.yaml`, "quoted\"value"}
+		"--debug", "quoted\"value"}
 	if !reflect.DeepEqual(launchedArgs, want) {
 		t.Fatalf("Terminal launch changed directory or arguments: %#v", launchedArgs)
 	}
@@ -46,16 +48,48 @@ func TestConsoleStartupEntersTerminalOnce(t *testing.T) {
 	}
 }
 
-func TestConsoleStartupAlreadyInTerminal(t *testing.T) {
-	env := consoleEnvironment{inTerminal: true}
+func TestConsoleStartupReusesInteractiveShellAndModernTerminals(t *testing.T) {
+	// Shell 中启动（例如 pwsh/cmd）：进程数 > 1，必须直接复用当前终端。
+	env := consoleEnvironment{
+		consoleProcessCount: 2,
+		findTerminal:        func() (string, error) { t.Fatal("should not look for wt.exe when reusing shell"); return "", nil },
+	}
 	if relaunched, err := prepareConsole(env, nil); err != nil || relaunched {
-		t.Fatalf("existing Terminal should be reused: %v, %v", relaunched, err)
+		t.Fatalf("existing shell should be reused: %v, %v", relaunched, err)
+	}
+
+	// 已知现代终端环境变量（即使进程数为 1 也直接复用）。
+	for _, key := range []string{
+		"WT_SESSION", "TERM_PROGRAM", "ConEmuPID", "WEZTERM_EXECUTABLE",
+		"ALACRITTY_WINDOW_ID", "TERMINAL_EMULATOR", "KITTY_WINDOW_ID",
+		"VSCODE_PID", "VSCODE_IPC_HOOK_CLI",
+	} {
+		t.Run(key, func(t *testing.T) {
+			detected := hasModernTerminalEnv(func(name string) string {
+				if name == key {
+					return "1"
+				}
+				return ""
+			})
+			if !detected {
+				t.Fatalf("hasModernTerminalEnv did not recognize %s", key)
+			}
+			modernEnv := consoleEnvironment{
+				inModernTerminal:    detected,
+				consoleProcessCount: 1,
+				findTerminal:        func() (string, error) { t.Fatal("should not look for wt.exe in modern terminal"); return "", nil },
+			}
+			if relaunched, err := prepareConsole(modernEnv, nil); err != nil || relaunched {
+				t.Fatalf("modern terminal %s should be reused: %v, %v", key, relaunched, err)
+			}
+		})
 	}
 }
 
 func TestConsoleStartupMissingTerminalKeepsConsole(t *testing.T) {
 	env := consoleEnvironment{
-		findTerminal: func() (string, error) { return "", os.ErrNotExist },
+		consoleProcessCount: 1,
+		findTerminal:        func() (string, error) { return "", os.ErrNotExist },
 	}
 	if relaunched, err := prepareConsole(env, nil); err != nil || relaunched {
 		t.Fatalf("missing Terminal should keep the current console: %v, %v", relaunched, err)
@@ -64,8 +98,9 @@ func TestConsoleStartupMissingTerminalKeepsConsole(t *testing.T) {
 
 func TestConsoleStartupTerminalFailureDoesNotLoop(t *testing.T) {
 	env := consoleEnvironment{
-		findTerminal: func() (string, error) { return "wt.exe", nil },
-		launch:       func(string, []string, string) error { return os.ErrPermission },
+		consoleProcessCount: 1,
+		findTerminal:        func() (string, error) { return "wt.exe", nil },
+		launch:              func(string, []string, string) error { return os.ErrPermission },
 	}
 	if relaunched, err := prepareConsole(env, nil); relaunched || err == nil {
 		t.Fatalf("failed Terminal launch must report failure: %v, %v", relaunched, err)

@@ -197,9 +197,30 @@ func newTestRuntime(t *testing.T, settings config.AppSettings) *Runtime {
 }
 
 func TestNewRuntimeWiresLiveResolutionToStore(t *testing.T) {
-	r := NewRuntime(&config.Config{RootDir: t.TempDir()})
+	dataDir := t.TempDir()
+	cfg := config.NewInDataDir(dataDir, config.DataSourcePortable, "test", "debug")
+	if err := cfg.LoadOrCreate(); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRuntime(cfg)
+	t.Cleanup(func() { _ = r.Close() })
 	if r.Store == nil || r.Downloader == nil {
 		t.Fatal("NewRuntime should create a store and downloader")
+	}
+	if r.Downloader.HistoryPath != filepath.Join(dataDir, "history.jsonl") {
+		t.Fatalf("HistoryPath = %q, want under data dir", r.Downloader.HistoryPath)
+	}
+	if r.Downloader.FFmpegLogDir != filepath.Join(dataDir, "logs", "ffmpeg") {
+		t.Fatalf("FFmpegLogDir = %q, want under data dir", r.Downloader.FFmpegLogDir)
+	}
+	if r.toolsDir() != filepath.Join(dataDir, "tools") {
+		t.Fatalf("toolsDir() = %q, want under data dir", r.toolsDir())
+	}
+	if r.publicCertPath() != filepath.Join(dataDir, "WxMiniVideoRoot.cer") {
+		t.Fatalf("publicCertPath() = %q, want under data dir", r.publicCertPath())
+	}
+	if r.AppLogPath() != filepath.Join(dataDir, "logs", "app.log") {
+		t.Fatalf("AppLogPath() = %q, want under data dir", r.AppLogPath())
 	}
 	if r.Downloader.OnLiveResolved == nil {
 		t.Fatal("NewRuntime should wire Downloader.OnLiveResolved")
@@ -214,6 +235,30 @@ func TestNewRuntimeWiresLiveResolutionToStore(t *testing.T) {
 	candidate, ok := r.Store.Get(miniprogram.CandidateID("wx123", mediaURL))
 	if !ok || candidate.Live {
 		t.Fatalf("live resolution write-back = %#v, want finite video", candidate)
+	}
+}
+
+func TestRuntimeLogAppAndSaveAppearanceIsolateDownloadsDir(t *testing.T) {
+	dataDir := t.TempDir()
+	cfg := config.NewInDataDir(dataDir, config.DataSourceHome, "test", "debug")
+	if err := cfg.LoadOrCreate(); err != nil {
+		t.Fatal(err)
+	}
+	r := NewRuntime(cfg)
+	t.Cleanup(func() { _ = r.Close() })
+
+	r.LogApp("代理已启动")
+	if err := r.SaveAppearance("dark"); err != nil {
+		t.Fatalf("SaveAppearance() error = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "logs", "app.log")); err != nil {
+		t.Fatalf("app.log missing in data dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(r.Settings.DownloadDir, "wx-mini-video.log")); !os.IsNotExist(err) {
+		t.Fatalf("legacy log file should not exist in downloads dir")
+	}
+	if _, err := os.Stat(filepath.Join(r.Settings.DownloadDir, "ui.json")); !os.IsNotExist(err) {
+		t.Fatalf("legacy ui.json should not exist in downloads dir")
 	}
 }
 

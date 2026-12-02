@@ -2,6 +2,7 @@ package interceptor
 
 import (
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -10,16 +11,15 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/MuZiJin701/wx-mini-video/internal/interceptor/proxy"
+	"github.com/MuZiJin701/wx-mini-video/internal/logging"
 	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
 )
 
 const (
 	debugEnvVar          = "WX_MINI_VIDEO_DEBUG"
-	debugLogFileName     = "wx-mini-video-debug.log"
+	snifferLogFileName   = logging.SnifferLogFileName
 	unknownBinaryMinSize = 256 * 1024
 )
 
@@ -28,6 +28,13 @@ var m3u8Client = &http.Client{Timeout: 0}
 // CreateMiniProgramInterceptorPlugin 构建小程序媒体嗅探插件。
 // showUnattributed 缺省为 true；显式传 false 时不收集来源未确认的媒体。
 func CreateMiniProgramInterceptorPlugin(target miniprogram.Target, store *miniprogram.Store, downloadDir string, showUnattributed ...bool) *proxy.Plugin {
+	plugin, _ := CreateMiniProgramInterceptorPluginWithLogDir(target, store, downloadDir, downloadDir, showUnattributed...)
+	return plugin
+}
+
+// CreateMiniProgramInterceptorPluginWithLogDir 构建小程序媒体嗅探插件，
+// 并把诊断日志写入指定日志目录（未开启调试时返回 nil Closer）。
+func CreateMiniProgramInterceptorPluginWithLogDir(target miniprogram.Target, store *miniprogram.Store, downloadDir, logDir string, showUnattributed ...bool) (*proxy.Plugin, io.Closer) {
 	captureUnattributed := true
 	if len(showUnattributed) > 0 {
 		captureUnattributed = showUnattributed[0]
@@ -39,8 +46,11 @@ func CreateMiniProgramInterceptorPlugin(target miniprogram.Target, store *minipr
 	if dir == "" {
 		dir = "."
 	}
-	debugLog := newDebugLog(dir)
-	return &proxy.Plugin{
+	if strings.TrimSpace(logDir) == "" {
+		logDir = dir
+	}
+	debugLog, logCloser := newDebugLog(logDir)
+	plugin := &proxy.Plugin{
 		Match: "",
 		OnResponse: func(ctx proxy.Context) {
 			if store == nil {
@@ -149,6 +159,7 @@ func CreateMiniProgramInterceptorPlugin(target miniprogram.Target, store *minipr
 			})
 		},
 	}
+	return plugin, logCloser
 }
 
 func addTargetResponseCandidate(store *miniprogram.Store, dir string, generation uint64, target miniprogram.Target, sourceAppID, rawURL, title, contentType string, contentLength int64, headers map[string]string, kind, suffix string, live bool, ctx proxy.Context) {
@@ -406,8 +417,7 @@ func contextURLString(u *proxy.ContextURL) string {
 }
 
 type debugLog struct {
-	mu   sync.Mutex
-	path string
+	logger *slog.Logger
 }
 
 type debugResponse struct {
@@ -426,74 +436,50 @@ type debugResponse struct {
 	ScanCandidates int
 }
 
-// newDebugLog 仅在 WX_MINI_VIDEO_DEBUG=1 时启用，日志写入下载目录。
-func newDebugLog(dir string) *debugLog {
+// newDebugLog 仅在 WX_MINI_VIDEO_DEBUG=1 时启用，日志写入指定日志目录的 sniffer.jsonl。
+func newDebugLog(dir string) (*debugLog, io.Closer) {
 	if strings.TrimSpace(os.Getenv(debugEnvVar)) != "1" {
-		return nil
+		return nil, nil
 	}
 	if dir == "" {
-		return nil
+		return nil, nil
 	}
-	return &debugLog{path: filepath.Join(dir, debugLogFileName)}
+	logger, writer := logging.NewSnifferLogger(dir)
+	return &debugLog{logger: logger}, writer
 }
 
 func (l *debugLog) logResponse(entry debugResponse) {
-	if l == nil {
+	if l == nil || l.logger == nil {
 		return
 	}
-	status := "-"
-	if entry.Status > 0 {
-		status = strconv.Itoa(entry.Status)
-	}
-	fields := []string{
-		"method=" + logValue(entry.Method),
-		"url=" + logValue(entry.URL),
-		"status=" + status,
-		"content-type=" + logValue(entry.ContentType),
-		"content-length=" + strconv.FormatInt(entry.ContentLength, 10),
-		"referer=" + logValue(entry.Referer),
-		"app-id=" + logValue(entry.AppID),
-		"target-app-id=" + logValue(entry.TargetAppID),
-		"kind=" + logValue(entry.Kind),
-		"decision=" + logValue(entry.Decision),
+	attrs := []slog.Attr{
+		slog.String("method", logValue(entry.Method)),
+		slog.String("url", logValue(entry.URL)),
+		slog.Int("status", entry.Status),
+		slog.String("content_type", logValue(entry.ContentType)),
+		slog.Int64("content_length", entry.ContentLength),
+		slog.String("referer", logValue(entry.Referer)),
+		slog.String("app_id", logValue(entry.AppID)),
+		slog.String("target_app_id", logValue(entry.TargetAppID)),
+		slog.String("kind", logValue(entry.Kind)),
+		slog.String("decision", logValue(entry.Decision)),
 	}
 	if entry.JSONCandidates > 0 {
-		fields = append(fields, "json-candidates="+strconv.Itoa(entry.JSONCandidates))
+		attrs = append(attrs, slog.Int("json_candidates", entry.JSONCandidates))
 	}
 	if entry.Live {
-		fields = append(fields, "live=true")
+		attrs = append(attrs, slog.Bool("live", true))
 	}
 	if entry.ScanCandidates > 0 {
-		fields = append(fields, "scan-candidates="+strconv.Itoa(entry.ScanCandidates))
+		attrs = append(attrs, slog.Int("scan_candidates", entry.ScanCandidates))
 	}
-	l.write(strings.Join(fields, " "))
-}
-
-// write 追加一行诊断日志；任何错误都被忽略，避免影响代理主流程。
-func (l *debugLog) write(line string) {
-	if l == nil || l.path == "" {
-		return
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(l.path), 0o755); err != nil {
-		return
-	}
-	file, err := os.OpenFile(l.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		return
-	}
-	defer file.Close()
-	_, _ = file.WriteString(time.Now().Format(time.RFC3339) + " " + line + "\n")
+	l.logger.LogAttrs(nil, slog.LevelInfo, "sniffer_response", attrs...)
 }
 
 func logValue(value string) string {
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return "-"
-	}
-	if strings.ContainsAny(value, " \t\r\n\"") {
-		return strconv.Quote(value)
 	}
 	return value
 }

@@ -13,43 +13,56 @@ import (
 	"time"
 )
 
+var restrictCertificatePathFn = restrictCertificatePath
+
 func LoadOrCreate(dir string) (*CertFileAndKeyFile, error) {
+	cert, _, err := LoadOrCreateWithWarning(dir)
+	return cert, err
+}
+
+func LoadOrCreateWithWarning(dir string) (*CertFileAndKeyFile, string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	if err := restrictCertificatePath(dir); err != nil {
-		return nil, err
+	warning, err := restrictCertificatePathFn(dir)
+	if err != nil {
+		return nil, "", err
 	}
 	path := filepath.Join(dir, "root-ca.pem")
 	if info, err := os.Lstat(path); err == nil {
-		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("根证书文件不是普通文件: %s", path)
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			return nil, "", fmt.Errorf("根证书文件不是普通文件: %s", path)
 		}
-		if err := restrictCertificatePath(path); err != nil {
-			return nil, err
+		if fileWarn, err := restrictCertificatePathFn(path); err != nil {
+			return nil, "", err
+		} else if warning == "" {
+			warning = fileWarn
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		cert, err := Parse(data, data)
 		if err != nil {
-			return nil, fmt.Errorf("本地证书不可用，请保留文件并检查 %s: %w", path, err)
+			return nil, "", fmt.Errorf("本地证书不可用，请保留文件并检查 %s: %w", path, err)
 		}
-		return cert, nil
+		return cert, warning, nil
 	} else if !os.IsNotExist(err) {
-		return nil, err
+		return nil, "", err
 	}
 	cert, err := generateRoot()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	data := append(append([]byte{}, cert.Cert...), cert.PrivateKey...)
-	writeErr := restrictCertificatePath(path)
+	fileWarn, writeErr := restrictCertificatePathFn(path)
+	if warning == "" {
+		warning = fileWarn
+	}
 	if writeErr == nil {
 		_, writeErr = file.Write(data)
 	}
@@ -60,11 +73,11 @@ func LoadOrCreate(dir string) (*CertFileAndKeyFile, error) {
 	if writeErr != nil || closeErr != nil {
 		_ = os.Remove(path)
 		if writeErr != nil {
-			return nil, writeErr
+			return nil, "", writeErr
 		}
-		return nil, closeErr
+		return nil, "", closeErr
 	}
-	return cert, nil
+	return cert, warning, nil
 }
 
 func generateRoot() (*CertFileAndKeyFile, error) {

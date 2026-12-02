@@ -584,7 +584,13 @@ func (m model) logOverlayPane(metrics ui.Metrics) ([]string, []paneHit) {
 	for len(interior) < bodyRows {
 		interior = append(interior, m.interiorLine("", inner, surfaceText))
 	}
-	path := filepath.Join(m.runtime.Settings.DownloadDir, "wx-mini-video.log")
+	path := ""
+	if m.runtime != nil {
+		path = m.runtime.AppLogPath()
+		if path == "" && m.runtime.Settings.DownloadDir != "" {
+			path = filepath.Join(m.runtime.Settings.DownloadDir, "logs", "app.log")
+		}
+	}
 	pane := m.panelFrame("日志", interior, "关闭 · Esc / l   "+path, width)
 	hits := []paneHit{
 		{x: 1, y: len(pane) - 2, w: inner, h: 1, action: hitLogClose},

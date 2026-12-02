@@ -36,19 +36,23 @@ func main() {
 		// 参数在 UAC/终端重启时会被转发；显式设置环境变量供嗅探插件读取。
 		_ = os.Setenv("WX_MINI_VIDEO_DEBUG", "1")
 	}
-	cfg := config.New(AppVer, Mode)
-	if err := cfg.LoadConfig(); err != nil {
-		fmt.Printf("加载配置失败: %v\n", err)
+	cfg, err := config.New(AppVer, Mode)
+	if err != nil {
+		system.ShowStartupError(fmt.Errorf("初始化数据目录失败: %w", err))
+		os.Exit(1)
+	}
+	if err := cfg.LoadOrCreate(); err != nil {
+		system.ShowStartupError(fmt.Errorf("加载配置失败: %w", err))
 		os.Exit(1)
 	}
 	runtime := app.NewRuntime(cfg)
 	defer func() {
-		if err := runtime.Stop(); err != nil {
+		if err := errors.Join(runtime.Stop(), runtime.Close()); err != nil {
 			system.ShowStartupError(fmt.Errorf("恢复系统代理或关闭代理失败: %w", err))
 		}
 	}()
 	if err := tui.Run(runtime); err != nil {
-		system.ShowStartupError(errors.Join(err, runtime.Stop()))
+		system.ShowStartupError(errors.Join(err, runtime.Stop(), runtime.Close()))
 		os.Exit(1)
 	}
 }

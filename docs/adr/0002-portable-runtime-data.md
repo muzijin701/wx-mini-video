@@ -1,6 +1,6 @@
 # 默认使用便携应用目录中的运行时数据
 
-状态：便携根目录约定继续有效。媒体子目录与命名已由 [ADR 0012](0012-per-appid-download-layout.md) 修订（2026-10-25），证书私钥例外见 [ADR 0005](0005-local-ca-lifecycle.md)。
+状态：已由 [ADR 0015](0015-two-dir-layout-config-json-and-bounded-logs.md) 替代（2026-12-02）；以下保留历史决策记录。媒体子目录与命名曾由 [ADR 0012](0012-per-appid-download-layout.md) 修订（2026-10-25），证书私钥例外见 [ADR 0005](0005-local-ca-lifecycle.md)。
 
 分发 zip 包含可执行文件、配置模板、说明，以及完整包随附的 `ffmpeg/`（位于 `.app` 外或 exe 旁）；用户解压后，空 `download.dir` 默认解析为便携应用目录下的 `downloads/`，其中保存媒体、缓存、日志、证书和（随包缺失或损坏回退时的）受管 ffmpeg。选择该目录而非当前工作目录或用户公共下载目录，以保持整套应用可携带并避免把运行时数据写入与程序无关的位置。随包 ffmpeg 见 [ADR 0007](0007-bundled-ffmpeg.md)。
 
