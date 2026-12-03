@@ -40,7 +40,7 @@
 - Windows：首选 gyan.dev 9.0.2 essentials，备用 BtbN 2026-09-30 月末 8.1 LGPL。
 - macOS：Martin Riedl 9.0.2 的 amd64 / arm64 原始构建。
 
-对应下载地址、SHA-256 与来源说明仍记录在代码和 `build/windows/fetch-ffmpeg.ps1` 等处；其许可证由上游提供，本项目不再分发这些二进制，也不把本项目的 GPLv3/LGPLv3 文本误称为其许可证。
+对应下载地址、SHA-256 与来源说明仍记录在代码和 `scripts/windows/fetch-ffmpeg.ps1` 等处；其许可证由上游提供，本项目不再分发这些二进制，也不把本项目的 GPLv3/LGPLv3 文本误称为其许可证。
 
 ## GPLv3 对应源码说明
 

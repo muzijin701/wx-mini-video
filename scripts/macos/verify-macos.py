@@ -4,6 +4,7 @@ TUI 验收使用临时目录中的隔离配置与 HOME：关闭系统代理、�
 下载目录与证书目录都落在临时目录内，不修改用户的系统代理或证书信任库。
 """
 
+import argparse
 import json
 import os
 import pathlib
@@ -163,19 +164,26 @@ def package_version(root):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--work-dir", type=pathlib.Path, help="Directory containing the staged ZIP and thin binaries")
+    parser.add_argument("--archive", type=pathlib.Path, help="Check a finished ZIP outside the default dist/")
+    parser.add_argument("--package-only", action="store_true")
+    parser.add_argument("--print-archive-name", action="store_true")
+    args = parser.parse_args()
     root = pathlib.Path.cwd()
     version = package_version(root)
-    archive = root / "dist" / f"wx-mini-video-{version}-macos-universal-unsigned.zip"
-    if "--print-archive-name" in sys.argv[1:]:
+    artifact_dir = args.work_dir or root / "dist"
+    archive = args.archive or artifact_dir / f"wx-mini-video-{version}-macos-universal-unsigned.zip"
+    if args.print_archive_name:
         print(archive.name)
         return
     executable_name = "wx-mini-video.app/Contents/MacOS/wx-mini-video"
-    bundle_icon_bytes = (root / "build/icons/logo.icns").read_bytes()
+    bundle_icon_bytes = (root / "assets/icons/logo.icns").read_bytes()
     ffmpeg_arches = (("amd64", 0x01000007), ("arm64", 0x0100000C))
     selfbuilt = os.environ.get("WXMV_FFMPEG_DIR")
     expected_license = (
         (pathlib.Path(selfbuilt) / "LICENSE.txt").read_bytes() if selfbuilt
-        else (root / "build/licenses/GPLv3.txt").read_bytes()
+        else (root / "assets/licenses/GPLv3.txt").read_bytes()
     )
     expected = {
         "README.md", "data/", "THIRD-PARTY-NOTICES.md",
@@ -206,13 +214,19 @@ def main():
         if os.environ.get("GITHUB_ACTIONS") == "true":
             assert not dirty, "CI 构建需要干净的工作区"
         modified = str(dirty).lower()
-        for index, (arch, cpu) in enumerate(ffmpeg_arches):
-            actual_cpu, _, offset, size, align = struct.unpack_from(">IIIII", binary, 8 + 20 * index)
-            thin = root / ("dist/wx-mini-video-darwin-" + arch)
-            assert actual_cpu == cpu and align == 14 and offset % (1 << align) == 0
-            assert binary[offset:offset + size] == thin.read_bytes()
-            metadata = subprocess.check_output(["go", "version", "-m", str(thin)], text=True)
-            assert f"vcs.revision={commit}" in metadata and f"vcs.modified={modified}" in metadata
+        with tempfile.TemporaryDirectory(prefix="wx-mini-video-slices-") as slices:
+            for index, (arch, cpu) in enumerate(ffmpeg_arches):
+                actual_cpu, _, offset, size, align = struct.unpack_from(">IIIII", binary, 8 + 20 * index)
+                assert actual_cpu == cpu and align == 14 and offset % (1 << align) == 0
+                data = binary[offset:offset + size]
+                if args.work_dir:
+                    thin = args.work_dir / ("wx-mini-video-darwin-" + arch)
+                    assert data == thin.read_bytes()
+                else:
+                    thin = pathlib.Path(slices) / arch
+                    thin.write_bytes(data)
+                metadata = subprocess.check_output(["go", "version", "-m", str(thin)], text=True)
+                assert f"vcs.revision={commit}" in metadata and f"vcs.modified={modified}" in metadata
         # 随包 ffmpeg 必须是两份原始单架构 Mach-O，逐字节等于已校验的固定 ZIP 内容。
         for arch, cpu in ffmpeg_arches:
             name = "ffmpeg/ffmpeg-" + arch
@@ -222,7 +236,7 @@ def main():
             if selfbuilt:
                 assert ffmpeg_binary == (pathlib.Path(selfbuilt) / ("ffmpeg-" + arch)).read_bytes(), f"{name} 与预构建文件不一致"
             else:
-                cached = root / f"dist/ffmpeg-cache/martin-riedl-9.0.2-{arch}.zip"
+                cached = root / f".build/ffmpeg-cache/martin-riedl-9.0.2-{arch}.zip"
                 with zipfile.ZipFile(cached) as source:
                     assert ffmpeg_binary == source.read("ffmpeg"), f"{name} 与固定构建不一致（不得 lipo）"
             assert len(ffmpeg_binary) > 10 * 1024 * 1024, name
@@ -239,7 +253,7 @@ def main():
         assert parsed["proxy"]["skip_install_root_cert"] is True, "隔离配置必须跳过根证书安装"
         assert parsed["target"]["app_id"] == "", "隔离配置不得预填或自动确认目标"
         assert parsed["download"]["dir"] == str(downloads), "隔离配置的下载目录必须落在临时目录"
-    if "--package-only" in sys.argv[1:]:
+    if args.package_only:
         print("已通过 ZIP、双架构、随包 ffmpeg、许可、构建来源、应用图标与权限检查；隔离配置契约通过；未执行 macOS 原生启动")
         return
     with tempfile.TemporaryDirectory(prefix="wx-mini-video 测试 ") as directory:

@@ -33,3 +33,5 @@
 
 - 后续发布版本只需在本地完成改动、递增版本号并同步 `CHANGELOG.md`、`README*`、`docs/macos-usage.md` 与 `ffmpeg-corresponding-sources.json`，提交推送后再打并推送 `vX.Y.Z` 标签即可完成全平台验证与发布。
 - 未来升级 FFmpeg 或 OpenSSL 源码版本并经 `.github/workflows/ffmpeg.yml` 重新验收后，除更新 `sources.json` 与 `THIRD-PARTY-NOTICES.md` 外，须同步更新 `build/ffmpeg/release-ffmpeg-baseline.json` 与 `ffmpeg-corresponding-sources.json`。
+
+> 路径更新：正文的 build/ 命令保留原决策背景；当前入口与布局见 [ADR 0019](0019-staged-build-outputs.md) 和 [开发与发布](../development.md)。

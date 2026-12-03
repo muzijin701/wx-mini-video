@@ -264,7 +264,7 @@ func parseResourceSection(t *testing.T, section parsedCOFFSection) resourceView 
 
 func readFixtureICO(t *testing.T) []byte {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "icons", "logo.ico"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "assets", "icons", "logo.ico"))
 	if err != nil {
 		t.Fatalf("读取参考 ICO: %v", err)
 	}
@@ -274,7 +274,7 @@ func readFixtureICO(t *testing.T) []byte {
 func TestGenerateBuildsCOFFObjectFromCheckedInICO(t *testing.T) {
 	icoData := readFixtureICO(t)
 	root := t.TempDir()
-	iconDir := filepath.Join(root, "build", "icons")
+	iconDir := filepath.Join(root, "assets", "icons")
 	if err := os.MkdirAll(iconDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +412,7 @@ func TestGenerateBuildsCOFFObjectFromCheckedInICO(t *testing.T) {
 
 func TestGenerateFailsWithoutICO(t *testing.T) {
 	if _, err := generate(t.TempDir()); err == nil {
-		t.Fatal("缺少 build/icons/logo.ico 时 generate() 未报错")
+		t.Fatal("缺少 assets/icons/logo.ico 时 generate() 未报错")
 	}
 }
 

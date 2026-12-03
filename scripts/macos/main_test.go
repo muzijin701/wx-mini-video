@@ -213,7 +213,7 @@ func TestEnsureFFmpegArchiveRejectsChecksumMismatch(t *testing.T) {
 func TestCopyAppIconInstallsBundleIcon(t *testing.T) {
 	root := t.TempDir()
 	icon := []byte("icns-test-icon-bytes")
-	source := filepath.Join(root, "build", "icons", "logo.icns")
+	source := filepath.Join(root, "assets", "icons", "logo.icns")
 	if err := os.MkdirAll(filepath.Dir(source), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestCopyAppIconInstallsBundleIcon(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(data, icon) {
-		t.Fatal("已安装的应用图标与 build/icons/logo.icns 不一致")
+		t.Fatal("已安装的应用图标与 assets/icons/logo.icns 不一致")
 	}
 	info, err := os.Stat(installed)
 	if err != nil {
@@ -246,7 +246,7 @@ func TestCopyAppIconInstallsBundleIcon(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := copyAppIcon(root, app); err == nil {
-		t.Fatal("缺少 build/icons/logo.icns 时 copyAppIcon 未报错")
+		t.Fatal("缺少 assets/icons/logo.icns 时 copyAppIcon 未报错")
 	}
 }
 

@@ -19,8 +19,8 @@ TAG_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z.]+)?$")
 APP_VER_RE = re.compile(r'^var[ \t]+AppVer[ \t]*=[ \t]*"([^"]+)"', re.MULTILINE)
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
-BASELINE_PATH = pathlib.Path("build/ffmpeg/release-ffmpeg-baseline.json")
-SOURCES_PATH = pathlib.Path("build/ffmpeg/ffmpeg-corresponding-sources.json")
+BASELINE_PATH = pathlib.Path("scripts/ffmpeg/release-ffmpeg-baseline.json")
+SOURCES_PATH = pathlib.Path("scripts/ffmpeg/ffmpeg-corresponding-sources.json")
 
 
 class _HTTPSOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):

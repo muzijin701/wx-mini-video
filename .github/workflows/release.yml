@@ -59,8 +59,9 @@ jobs:
         env:
           TAG: ${{ steps.resolve.outputs.tag }}
         run: |
-          python3 -B -m unittest discover -s build/release -p "test_*.py"
-          python3 -B build/release/release_tool.py guard --root . --tag "$TAG"
+          python3 -B -m unittest discover -s scripts -p "test_*.py"
+          python3 -B -m unittest discover -s scripts/release -p "test_*.py"
+          python3 -B scripts/release/release_tool.py guard --root . --tag "$TAG"
 
       - name: 检查是否已存在公开 Release（禁止覆盖）
         env:
@@ -105,30 +106,26 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go test -count=1 github.com/ltaoo/echo/...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -B -m unittest discover -s build/macos -p "test_*.py"
+          python -B -m unittest discover -s scripts/macos -p "test_*.py"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -B -m unittest discover -s build/ffmpeg -p "test_*.py"
+          python -B -m unittest discover -s scripts/ffmpeg -p "test_*.py"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -B -m unittest discover -s build/release -p "test_*.py"
+          python -B -m unittest discover -s scripts/release -p "test_*.py"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: 拉取并校验基线自建 ffmpeg（Windows）
         shell: pwsh
         run: |
           $ffmpegDir = Join-Path $env:RUNNER_TEMP "wxmv-ffmpeg-win"
-          python -B build/release/release_tool.py fetch-ffmpeg --root . --platform windows --out-dir $ffmpegDir
+          python -B scripts/release/release_tool.py fetch-ffmpeg --root . --platform windows --out-dir $ffmpegDir
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "WXMV_FFMPEG_DIR=$ffmpegDir" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: 构建并校验 Windows 完整包
         shell: pwsh
         run: |
-          cmd /c build\windows\build.bat windows
+          python -B scripts/build_package.py windows
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Smoke-test installation and upgrade
-        shell: pwsh
-        run: python -B build/release/smoke_install.py --platform windows "dist/wx-mini-video-${{ needs.guard.outputs.version }}-windows-x86_64.zip"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -174,9 +171,9 @@ jobs:
           go test -count=1 -timeout=10m ./...
           go vet ./...
           go test -count=1 github.com/ltaoo/echo/...
-          python3 -B -m unittest discover -s build/macos -p "test_*.py"
-          python3 -B -m unittest discover -s build/ffmpeg -p "test_*.py"
-          python3 -B -m unittest discover -s build/release -p "test_*.py"
+          python3 -B -m unittest discover -s scripts/macos -p "test_*.py"
+          python3 -B -m unittest discover -s scripts/ffmpeg -p "test_*.py"
+          python3 -B -m unittest discover -s scripts/release -p "test_*.py"
 
       - name: 真实命令与受管 ffmpeg 验证
         env:
@@ -186,16 +183,12 @@ jobs:
       - name: 拉取并校验基线自建 ffmpeg（macOS）
         run: |
           FFMPEG_DIR="$RUNNER_TEMP/wxmv-ffmpeg-mac"
-          python3 -B build/release/release_tool.py fetch-ffmpeg --root . --platform macos --out-dir "$FFMPEG_DIR"
+          python3 -B scripts/release/release_tool.py fetch-ffmpeg --root . --platform macos --out-dir "$FFMPEG_DIR"
           echo "WXMV_FFMPEG_DIR=$FFMPEG_DIR" >> "$GITHUB_ENV"
 
       - name: 构建并完整验证 macOS 通用便携包
         run: |
-          go run ./build/macos
-          python3 build/macos/verify-macos.py
-
-      - name: Smoke-test installation and upgrade
-        run: python3 -B build/release/smoke_install.py --platform macos "dist/wx-mini-video-${{ needs.guard.outputs.version }}-macos-universal-unsigned.zip"
+          python3 -B scripts/build_package.py macos
 
       - name: 上传 macOS 通用完整包（仅 arm64 作业上传一次）
         if: matrix.arch == 'arm64'
@@ -237,8 +230,8 @@ jobs:
           mkdir -p release-files
           cp "release-artifacts/release-windows-x86_64/wx-mini-video-$VERSION-windows-x86_64.zip" release-files/
           cp "release-artifacts/release-macos-universal/wx-mini-video-$VERSION-macos-universal-unsigned.zip" release-files/
-          python3 -B build/release/release_tool.py fetch-sources --root . --out-dir release-files
-          python3 -B build/release/release_tool.py write-sha256sums --dir release-files --tag "$TAG"
+          python3 -B scripts/release/release_tool.py fetch-sources --root . --out-dir release-files
+          python3 -B scripts/release/release_tool.py write-sha256sums --dir release-files --tag "$TAG"
           (cd release-files && sha256sum --strict --check SHA256SUMS.txt)
           ls -lh release-files
 
@@ -268,7 +261,7 @@ jobs:
       - name: 校验公网对应源码入口与摘要
         run: |
           for attempt in 1 2 3; do
-            if python3 -B build/ffmpeg/verify-release-sources.py; then
+            if python3 -B scripts/ffmpeg/verify-release-sources.py; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then

@@ -14,7 +14,7 @@ import (
 
 func TestLinkedExecutableIconReadableByWindows(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "build", "icons"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "assets", "icons"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	ico := readFixtureICO(t)

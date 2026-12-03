@@ -1,4 +1,4 @@
-"""从固定源码构建独立 ffmpeg；所有工具、缓存和产物仅写入 dist。"""
+"""从固定源码构建独立 ffmpeg；所有工具、缓存和产物仅写入 .build。"""
 
 import argparse
 import difflib
@@ -9,6 +9,7 @@ import pathlib
 import platform
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -110,10 +111,13 @@ def build(target, jobs):
     if target != host + "-" + str(arch):
         raise ValueError("必须在对应架构的 Windows/macOS 原生环境构建")
     locks = json.loads((HERE / "sources.json").read_text())
-    cache = ROOT / "dist/ffmpeg-build-cache"
-    output = ROOT / "dist/ffmpeg-selfbuilt" / target
-    output.mkdir(parents=True, exist_ok=True)
-    work = pathlib.Path(tempfile.mkdtemp(prefix="_work-" + target + "-", dir=output.parent))
+    cache = ROOT / ".build/ffmpeg-build-cache"
+    final = ROOT / ".build/ffmpeg-selfbuilt" / target
+    workspace = ROOT / ".build/ffmpeg-work"
+    workspace.mkdir(parents=True, exist_ok=True)
+    work = pathlib.Path(tempfile.mkdtemp(prefix="_work-" + target + "-", dir=workspace))
+    output = work / "artifacts"
+    output.mkdir()
     print("构建工作目录:", work, flush=True)
     recipe = work / "recipe"
     shutil.copytree(HERE, recipe, ignore=shutil.ignore_patterns("__pycache__"))
@@ -221,7 +225,40 @@ def build(target, jobs):
             archive.add(path, arcname="records/" + str(path.relative_to(work)))
     record["source_archive_sha256"] = sha256(source_archive)
     (output / "build-info.json").write_text(json.dumps(record, indent=2) + "\n")
-    print("已完成本地构建和验证:", output, flush=True)
+    run([sys.executable, recipe / "verify_artifacts.py", output], ROOT, env, log)
+    promote_artifacts(output, final, work)
+    print("已完成本地构建和验证:", final, flush=True)
+
+
+def promote_artifacts(stage, final, work):
+    final.parent.mkdir(parents=True, exist_ok=True)
+    previous = work / "previous-artifacts"
+    allowed = {"ffmpeg.zip", "corresponding-source.tar.gz", "build-info.json"}
+
+    def reparse(info):
+        return getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+
+    try:
+        info = final.lstat()
+    except FileNotFoundError:
+        stage.rename(final)
+        return
+    if not stat.S_ISDIR(info.st_mode) or reparse(info):
+        raise ValueError(f"产物目录不是普通目录，未改动: {final}")
+    for file in final.iterdir():
+        info = file.lstat()
+        if file.name not in allowed or not stat.S_ISREG(info.st_mode) or reparse(info):
+            raise ValueError(f"产物目录含非标准文件，未改动: {file}")
+    final.rename(previous)
+    try:
+        stage.rename(final)
+    except BaseException:
+        try:
+            previous.rename(final)
+        except OSError as error:
+            raise RuntimeError(f"恢复失败；旧产物保留在 {previous}") from error
+        raise
+    shutil.rmtree(previous)
 
 
 if __name__ == "__main__":

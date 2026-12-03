@@ -1,6 +1,6 @@
 # macOS 测试版
 
-适用 macOS 13 及以上，Apple Silicon 与 Intel 共用一个未签名 ZIP。下载、升级和基本操作见 [快速上手](../README.md)；筛选、直播录制及快捷键见 [进阶操作](usage.md)。
+适用 macOS 13 及以上，Apple Silicon 与 Intel 共用一个未签名 ZIP。下载、升级和基本操作见 [快速上手](https://github.com/muzijin701/wx-mini-video/blob/main/README.md)；筛选、直播录制及快捷键见 [进阶操作](https://github.com/muzijin701/wx-mini-video/blob/main/docs/usage.md)。
 
 ## 开始使用
 
@@ -23,14 +23,14 @@
 
 ## 构建与正式签名
 
-通用包构建、包内容校验与源码验证见 [维护指南](guide.md#本地手工构建离线或排障用)。ZIP 包内包含应用图标、空 `data/`、双架构 ffmpeg 及许可，不应包含下载内容或私钥。
+通用包构建、包内容校验与源码验证见 [开发与发布](https://github.com/muzijin701/wx-mini-video/blob/main/docs/development.md#构建完整包)。ZIP 包内包含应用图标、空 `data/`、双架构 ffmpeg 及许可，不应包含下载内容或私钥。
 
 有签名材料的维护者可在 Mac 上执行：
 
 ```sh
 export MACOS_SIGN_IDENTITY='Developer ID Application: YOUR NAME (TEAMID)'
 export MACOS_NOTARY_PROFILE='your-existing-keychain-profile'
-bash build/macos/sign-macos.sh
+bash scripts/macos/sign-macos.sh
 ```
 
-签名与公证只覆盖 `.app`，不覆盖包外 ffmpeg；Gatekeeper 行为仍需真机验证。发布须有明确授权。
+签名完成后，程序包和校验清单位于 `dist-signed/`，不会改写未签名包。签名与公证只覆盖 `.app`，不覆盖包外 ffmpeg；Gatekeeper 行为仍需真机验证。发布须有明确授权。

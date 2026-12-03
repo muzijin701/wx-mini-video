@@ -5,7 +5,7 @@ import tempfile
 import unittest
 import zipfile
 
-from build.release import release_tool
+from scripts.release import release_tool
 
 
 def _sha256(data: bytes) -> str:
@@ -35,7 +35,7 @@ def _create_repo_fixture(root: pathlib.Path, tag: str = "v0.3.1", *, app_ver: st
         encoding="utf-8",
     )
 
-    (root / "build/ffmpeg").mkdir(parents=True, exist_ok=True)
+    (root / "scripts/ffmpeg").mkdir(parents=True, exist_ok=True)
     baseline = {
         "baseline_tag": "v0.3.0",
         "repository": "MuZiJin701/wx-mini-video",
@@ -60,7 +60,7 @@ def _create_repo_fixture(root: pathlib.Path, tag: str = "v0.3.1", *, app_ver: st
             "darwin-arm64": "corresponding-source-darwin-arm64.tar.gz",
         },
     }
-    (root / "build/ffmpeg/release-ffmpeg-baseline.json").write_text(json.dumps(baseline), encoding="utf-8")
+    (root / "scripts/ffmpeg/release-ffmpeg-baseline.json").write_text(json.dumps(baseline), encoding="utf-8")
 
     sources = {}
     for plat, filename in baseline["corresponding_sources"].items():
@@ -70,7 +70,7 @@ def _create_repo_fixture(root: pathlib.Path, tag: str = "v0.3.1", *, app_ver: st
             "source_sha256": _sha256(f"src-{plat}".encode()),
             "reviewed": True,
         }
-    (root / "build/ffmpeg/ffmpeg-corresponding-sources.json").write_text(json.dumps(sources), encoding="utf-8")
+    (root / "scripts/ffmpeg/ffmpeg-corresponding-sources.json").write_text(json.dumps(sources), encoding="utf-8")
 
 
 class ReleaseToolTests(unittest.TestCase):

@@ -4,9 +4,9 @@
 // assets (logo-light.png / logo-dark.png for the TUI, logo.ico for the Windows
 // executable and logo.icns for the macOS bundle).
 // This generator does not draw or regenerate brand artwork; it only converts
-// the checked-in build/icons/logo.ico into a COFF object file.
+// the checked-in assets/icons/logo.ico into a COFF object file.
 //
-//	go run ./build/windows/genicon
+//	go run ./scripts/windows/genicon
 //
 // The output, wx-mini-video_windows_amd64.syso, holds one .rsrc section with
 // RT_GROUP_ICON and RT_ICON resources. Its filename makes the Go toolchain use
@@ -26,7 +26,7 @@ import (
 
 const (
 	repoModFile  = "go.mod"
-	icoAssetPath = "build/icons/logo.ico"
+	icoAssetPath = "assets/icons/logo.ico"
 	outputName   = "wx-mini-video_windows_amd64.syso"
 
 	// Resource type and language identifiers, see
@@ -71,7 +71,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	target, err := generate(root)
+	destination := os.Getenv("WXMV_ICON_OUT")
+	if destination == "" {
+		destination = filepath.Join(root, outputName)
+	}
+	target, err := generateAt(root, destination)
 	if err != nil {
 		return err
 	}
@@ -102,9 +106,13 @@ func findRepoRoot() (string, error) {
 	}
 }
 
-// generate reads build/icons/logo.ico, converts it into a COFF object and
+// generate reads assets/icons/logo.ico, converts it into a COFF object and
 // writes wx-mini-video_windows_amd64.syso at the repository root.
 func generate(root string) (string, error) {
+	return generateAt(root, filepath.Join(root, outputName))
+}
+
+func generateAt(root, target string) (string, error) {
 	icoData, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(icoAssetPath)))
 	if err != nil {
 		return "", fmt.Errorf("读取 %s: %w", icoAssetPath, err)
@@ -122,8 +130,7 @@ func generate(root string) (string, error) {
 		return "", err
 	}
 
-	target := filepath.Join(root, outputName)
-	temp, err := os.CreateTemp(root, ".genicon-*.syso")
+	temp, err := os.CreateTemp(filepath.Dir(target), ".genicon-*.syso")
 	if err != nil {
 		return "", err
 	}

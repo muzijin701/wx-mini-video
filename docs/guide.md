@@ -20,10 +20,10 @@
 | `internal/miniprogram/` | 目标、已发现列表（附业务域名提示）、候选存储、扩展 JSON 标题提取、六分类与资源类型目录 |
 | `internal/minidownload/` | 直链/分段媒体/HTTP-FLV 直播录制、带真实标题的文件命名、按最终类型归档与晚修正 |
 | `third_party/echo/` | 本地 patch 的 Echo 代理库（MITM listener 回收） |
-| `build/windows/` | `build.bat`、Windows ffmpeg 获取、包校验与 `.syso` 图标资源生成（`genicon/`） |
-| `build/macos/` | macOS 通用包构建、`Info.plist`、权限、`sign-macos.sh` 与 `verify-macos.py` |
-| `build/ffmpeg/` | 固定源码自建 LGPLv3 ffmpeg 脚本、样片验证、`release-ffmpeg-baseline.json` 与 `verify-release-sources.py` |
-| `build/release/`、`.github/workflows/release.yml` | 标签驱动发版，负责一致性和防覆盖校验、校验并搬运基线自建 ffmpeg 与对应源码、生成 `SHA256SUMS.txt` 和溯源证明，以及发布 GitHub 自动生成的更新说明 |
+| `scripts/windows/` | `build.bat`、Windows ffmpeg 获取、包校验与 `.syso` 图标资源生成（`genicon/`） |
+| `scripts/macos/` | macOS 通用包构建、`Info.plist`、权限、`sign-macos.sh` 与 `verify-macos.py` |
+| `scripts/ffmpeg/` | 固定源码自建 LGPLv3 ffmpeg 脚本、样片验证、`release-ffmpeg-baseline.json` 与 `verify-release-sources.py` |
+| `scripts/release/`、`.github/workflows/release.yml` | 标签驱动发版，负责一致性和防覆盖校验、校验并搬运基线自建 ffmpeg 与对应源码、生成 `SHA256SUMS.txt` 和溯源证明，以及发布 GitHub 自动生成的更新说明 |
 
 核心边界遵循已记录的 ADR：
 
@@ -77,34 +77,4 @@
 
 ## 开发验证与分发
 
-```powershell
-go test -count=1 ./...
-go vet ./...
-go test -count=1 github.com/ltaoo/echo/...
-python -B -m unittest discover -s build/macos -p "test_*.py"
-python -B -m unittest discover -s build/ffmpeg -p "test_*.py"
-python -B -m unittest discover -s build/release -p "test_*.py"
-git diff --check
-```
-
-### 自动发布
-
-1. 在本地完成验证后，确认新版本号（如 `v0.3.1`），同步更新 `main.go` 的 `AppVer` 和 `build/ffmpeg/ffmpeg-corresponding-sources.json` 的 `source_url`。
-2. 运行 `python -B build/release/release_tool.py guard --root . --tag v0.3.1` 自检，再提交推送 `main`。
-3. 获得授权后创建并推送 `v0.3.1` 标签。工作流校验版本、源码清单和文档链接。通过 Windows 与 macOS 双架构验证后，使用各自的最终 ZIP 在临时目录测试安装、升级和用户数据保留。macOS 另运行隔离 TUI 启动检查；Windows 仅检查二进制与命令别名，不启动代理。然后上传两个带版本号的平铺 ZIP、三份对应源码和 `SHA256SUMS.txt`，生成构建溯源证明，再使用 GitHub 自动生成的更新说明公开发布。公开后自动校验对应源码。已公开的 Release 禁止覆盖。 [ADR 0017](adr/0017-github-actions-release-pipeline.md) · [ADR 0018](adr/0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.md)
-4. 发布和公开附件校验成功后再同步 `muzijin701/scoop-bucket` 与 `muzijin701/homebrew-tap`。
-
-### 本地手工构建（离线或排障用）
-
-Windows 与 macOS 各只发布一个完整包；正式自建随包 ffmpeg 通过 `WXMV_FFMPEG_DIR` 传入（未设置时构建脚本会联网下载第三方预编译包，仅作兜底）：
-
-```powershell
-$env:WXMV_FFMPEG_DIR = 'D:\path\to\windows-ffmpeg-bundle'
-cmd /c build\windows\build.bat windows                # 产出 dist\wx-mini-video-<版本>-windows-x86_64.zip
-$env:WXMV_FFMPEG_DIR = 'D:\path\to\macos-ffmpeg-bundle'
-go run ./build/macos                                  # 产出 dist\wx-mini-video-<版本>-macos-universal-unsigned.zip
-python -B build/macos/verify-macos.py --package-only  # Windows 上检查 Mac ZIP 契约；Mac 上不加 --package-only 运行完整验证
-Remove-Item Env:WXMV_FFMPEG_DIR
-```
-
-macOS 自动发布包为未签名测试版，可在原生 macOS 上运行完整验证。发布后运行 `python3 build/ffmpeg/verify-release-sources.py` 可再次核对随包自建 ffmpeg 源码索引与摘要。推送、打标签与创建 Release 须有明确授权。
+构建、校验与发布命令统一见 [开发与发布](development.md)。

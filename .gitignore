@@ -6,6 +6,14 @@
 *.p12
 *.log
 dist/
+/.build/
+/.dist.stage-*/
+/.dist.previous-*/
+/.dist.build-lock/
+/dist-signed/
+/.dist-signed.stage-*/
+/.dist-signed.previous-*/
+/.dist-signed.build-lock/
 downloads/
 vendor/
 config.yaml

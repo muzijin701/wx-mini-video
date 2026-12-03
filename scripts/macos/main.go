@@ -57,14 +57,18 @@ func build() error {
 	}
 	version := string(match[1])
 
-	dist := filepath.Join(root, "dist", "wx-mini-video-macos")
+	work := strings.TrimSpace(os.Getenv("WXMV_PACKAGE_WORK"))
+	if work == "" {
+		return fmt.Errorf("请运行 python scripts/build_package.py macos")
+	}
+	dist := filepath.Join(work, "wx-mini-video-macos")
 	app := filepath.Join(dist, "wx-mini-video.app", "Contents")
 	if err := os.MkdirAll(filepath.Join(app, "MacOS"), 0o755); err != nil {
 		return err
 	}
 	var slices [][]byte
 	for _, arch := range []string{"amd64", "arm64"} {
-		path := filepath.Join(root, "dist", "wx-mini-video-darwin-"+arch)
+		path := filepath.Join(work, "wx-mini-video-darwin-"+arch)
 		cmd := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w -X main.Mode=release", "-o", path, ".")
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=darwin", "GOARCH="+arch)
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
@@ -105,7 +109,7 @@ func build() error {
 	if err := prepareBundledFFmpeg(root, dist); err != nil {
 		return err
 	}
-	zipPath := filepath.Join(root, "dist", "wx-mini-video-"+version+"-macos-universal-unsigned.zip")
+	zipPath := filepath.Join(work, "wx-mini-video-"+version+"-macos-universal-unsigned.zip")
 	if err := writePackage(dist, zipPath); err != nil {
 		return err
 	}
@@ -134,7 +138,7 @@ func infoPlist(version string) string {
 `, version, version)
 }
 
-// copyAppIcon installs build/icons/logo.icns at
+// copyAppIcon installs assets/icons/logo.icns at
 // wx-mini-video.app/Contents/Resources/logo.icns using the checked-in
 // personal violet tabby-cat icon asset.
 func copyAppIcon(root, app string) error {
@@ -142,7 +146,7 @@ func copyAppIcon(root, app string) error {
 	if err := os.MkdirAll(resources, 0o755); err != nil {
 		return err
 	}
-	source := filepath.Join(root, "build", "icons", "logo.icns")
+	source := filepath.Join(root, "assets", "icons", "logo.icns")
 	if err := copyFile(source, filepath.Join(resources, "logo.icns"), 0o644); err != nil {
 		return fmt.Errorf("复制 macOS 应用图标: %w", err)
 	}
@@ -156,7 +160,7 @@ func prepareBundledFFmpeg(root, dist string) error {
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
 		return err
 	}
-	licenseSource := filepath.Join(root, "build", "licenses", "GPLv3.txt")
+	licenseSource := filepath.Join(root, "assets", "licenses", "GPLv3.txt")
 	if sourceDir := strings.TrimSpace(os.Getenv(bundledFFmpegEnv)); sourceDir != "" {
 		for _, arch := range []string{"amd64", "arm64"} {
 			source := filepath.Join(sourceDir, "ffmpeg-"+arch)
@@ -168,7 +172,7 @@ func prepareBundledFFmpeg(root, dist string) error {
 		}
 		licenseSource = filepath.Join(sourceDir, "LICENSE.txt")
 	} else {
-		cacheDir := filepath.Join(root, "dist", ffmpegCacheDirName)
+		cacheDir := filepath.Join(root, ".build", ffmpegCacheDirName)
 		for _, arch := range []string{"amd64", "arm64"} {
 			sources := minidownload.FFmpegSourcesForPlatform("darwin", arch)
 			if len(sources) == 0 {
