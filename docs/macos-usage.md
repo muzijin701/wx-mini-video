@@ -1,6 +1,6 @@
 # macOS 测试版
 
-适用 macOS 13 及以上，Apple Silicon 与 Intel 共用一个未签名 ZIP。下载、升级和基本操作见 [快速上手](https://github.com/muzijin701/wx-mini-video/blob/main/README.md)；筛选、直播录制及快捷键见 [进阶操作](https://github.com/muzijin701/wx-mini-video/blob/main/docs/usage.md)。
+适用 macOS 13 及以上，Apple Silicon 与 Intel 共用一个未签名 ZIP。 [下载最新版](https://github.com/muzijin701/wx-mini-video/releases/latest)。下载、升级和基本操作见 [快速上手](https://github.com/muzijin701/wx-mini-video/blob/main/README.md)；筛选、直播录制及快捷键见 [进阶操作](https://github.com/muzijin701/wx-mini-video/blob/main/docs/usage.md)。
 
 ## 开始使用
 
