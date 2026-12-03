@@ -164,19 +164,22 @@ func portableBundleRoot(exeDir string) string {
 	return clean
 }
 
-// ResolveDataDir resolves the two-tier data directory:
-// 1. writable `<program_dir>/data` (portable mode)
-// 2. writable `<home>/.wx-mini-video` (installed mode)
+// ResolveDataDir selects installed mode only when portable data is absent.
 func ResolveDataDir(executablePath, homeDir string) (DataLocation, error) {
 	if strings.TrimSpace(executablePath) != "" {
 		portable := filepath.Join(ProgramDir(executablePath), "data")
-		if info, err := os.Lstat(portable); err == nil && info.Mode()&os.ModeSymlink == 0 && info.IsDir() {
-			if dirWritable(portable) {
-				if abs, err := filepath.Abs(portable); err == nil {
-					portable = abs
-				}
-				return DataLocation{Root: portable, Source: DataSourcePortable}, nil
+		info, err := os.Lstat(portable)
+		if !os.IsNotExist(err) {
+			if err != nil {
+				return DataLocation{}, fmt.Errorf("检查便携数据目录 %s 失败: %w", portable, err)
 			}
+			if isUnsafeLink(portable) || !info.IsDir() || !dirWritable(portable) {
+				return DataLocation{}, fmt.Errorf("便携模式需要可写的普通目录: %s", portable)
+			}
+			if abs, err := filepath.Abs(portable); err == nil {
+				portable = abs
+			}
+			return DataLocation{Root: portable, Source: DataSourcePortable}, nil
 		}
 	}
 
@@ -185,23 +188,30 @@ func ResolveDataDir(executablePath, homeDir string) (DataLocation, error) {
 		info, err := os.Lstat(homeCandidate)
 		switch {
 		case err == nil:
-			if info.Mode()&os.ModeSymlink == 0 && info.IsDir() && dirWritable(homeCandidate) {
+			if !isUnsafeLink(homeCandidate) && info.IsDir() && dirWritable(homeCandidate) {
 				if abs, absErr := filepath.Abs(homeCandidate); absErr == nil {
 					homeCandidate = abs
 				}
 				return DataLocation{Root: homeCandidate, Source: DataSourceHome}, nil
 			}
 		case os.IsNotExist(err):
-			if homeInfo, homeErr := os.Stat(homeDir); homeErr == nil && homeInfo.IsDir() && dirWritable(homeDir) {
+			if homeInfo, homeErr := os.Lstat(homeDir); homeErr == nil && !isUnsafeLink(homeDir) && homeInfo.IsDir() && dirWritable(homeDir) {
 				if abs, absErr := filepath.Abs(homeCandidate); absErr == nil {
 					homeCandidate = abs
 				}
 				return DataLocation{Root: homeCandidate, Source: DataSourceHome}, nil
 			}
 		}
+		return DataLocation{}, fmt.Errorf("安装模式需要可写的普通数据目录或可用于创建它的普通主目录: %s", homeCandidate)
 	}
 
-	return DataLocation{}, fmt.Errorf("无法定位可写的数据目录（已检查程序旁 data/ 与用户主目录 ~/%s）", HomeDataDir)
+	return DataLocation{}, fmt.Errorf("无法定位用户主目录，无法启用安装模式")
+}
+
+// isUnsafeLink also rejects paths whose link attributes cannot be read.
+func isUnsafeLink(path string) bool {
+	info, err := os.Lstat(path)
+	return err != nil || info.Mode()&os.ModeSymlink != 0 || isReparsePoint(info)
 }
 
 func dirWritable(dir string) bool {

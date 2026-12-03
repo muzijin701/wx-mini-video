@@ -8,6 +8,7 @@ import json
 import os
 import pathlib
 import plistlib
+import re
 import select
 import socket
 import struct
@@ -153,10 +154,21 @@ def assert_thin_mach_o(binary, cpu, label):
     assert actual_cpu == cpu, f"{label} cputype = {actual_cpu:#x}，期望 {cpu:#x}"
 
 
+def package_version(root):
+    source = (root / "main.go").read_text(encoding="utf-8")
+    match = re.search(r'^var[ \t]+AppVer[ \t]*=[ \t]*"v([0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z.]+)?)"', source, re.MULTILINE)
+    if not match:
+        raise ValueError("未能从 main.go 读取 AppVer")
+    return match[1]
+
+
 def main():
     root = pathlib.Path.cwd()
-    archive = root / "dist/wx-mini-video-macos-universal-unsigned.zip"
-    prefix = "wx-mini-video-macos/"
+    version = package_version(root)
+    archive = root / "dist" / f"wx-mini-video-{version}-macos-universal-unsigned.zip"
+    if "--print-archive-name" in sys.argv[1:]:
+        print(archive.name)
+        return
     executable_name = "wx-mini-video.app/Contents/MacOS/wx-mini-video"
     bundle_icon_bytes = (root / "build/icons/logo.icns").read_bytes()
     ffmpeg_arches = (("amd64", 0x01000007), ("arm64", 0x0100000C))
@@ -165,40 +177,45 @@ def main():
         (pathlib.Path(selfbuilt) / "LICENSE.txt").read_bytes() if selfbuilt
         else (root / "build/licenses/GPLv3.txt").read_bytes()
     )
-    expected = {prefix + name for name in (
+    expected = {
         "README.md", "data/", "THIRD-PARTY-NOTICES.md",
         "wx-mini-video.app/Contents/Info.plist", executable_name,
         "wx-mini-video.app/Contents/Resources/logo.icns",
         "ffmpeg/ffmpeg-amd64", "ffmpeg/ffmpeg-arm64", "ffmpeg/LICENSE.txt",
-    )}
+    }
     with zipfile.ZipFile(archive) as package:
         assert len(package.infolist()) == len(expected), package.namelist()
         assert set(package.namelist()) == expected, package.namelist()
-        data_info = package.getinfo(prefix + "data/")
+        data_info = package.getinfo("data/")
         assert data_info.is_dir() and data_info.file_size == 0, "data/ 必须是空目录条目"
-        assert package.read(prefix + "README.md") == (root / "docs/macos-usage.md").read_bytes()
-        assert package.read(prefix + "ffmpeg/LICENSE.txt") == expected_license
-        assert package.read(prefix + "THIRD-PARTY-NOTICES.md") == (root / "THIRD-PARTY-NOTICES.md").read_bytes()
-        assert (package.getinfo(prefix + executable_name).external_attr >> 16) & 0o777 == 0o755
-        bundle_icon = prefix + "wx-mini-video.app/Contents/Resources/logo.icns"
+        assert package.read("README.md") == (root / "docs/macos-usage.md").read_bytes()
+        assert package.read("ffmpeg/LICENSE.txt") == expected_license
+        assert package.read("THIRD-PARTY-NOTICES.md") == (root / "THIRD-PARTY-NOTICES.md").read_bytes()
+        assert (package.getinfo(executable_name).external_attr >> 16) & 0o777 == 0o755
+        bundle_icon = "wx-mini-video.app/Contents/Resources/logo.icns"
         assert package.read(bundle_icon) == bundle_icon_bytes
-        plist = plistlib.loads(package.read(prefix + "wx-mini-video.app/Contents/Info.plist"))
+        plist = plistlib.loads(package.read("wx-mini-video.app/Contents/Info.plist"))
+        assert plist["CFBundleShortVersionString"] == plist["CFBundleVersion"] == version
         assert plist["LSMinimumSystemVersion"] == "13.0"
         assert plist["CFBundleIconFile"] == "logo"
         assert plist["CFBundleIconName"] == "logo"
-        binary = package.read(prefix + executable_name)
+        binary = package.read(executable_name)
         assert struct.unpack_from(">II", binary) == (0xCAFEBABE, 2)
         commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        dirty = bool(subprocess.check_output(["git", "status", "--porcelain"]))
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            assert not dirty, "CI 构建需要干净的工作区"
+        modified = str(dirty).lower()
         for index, (arch, cpu) in enumerate(ffmpeg_arches):
             actual_cpu, _, offset, size, align = struct.unpack_from(">IIIII", binary, 8 + 20 * index)
             thin = root / ("dist/wx-mini-video-darwin-" + arch)
             assert actual_cpu == cpu and align == 14 and offset % (1 << align) == 0
             assert binary[offset:offset + size] == thin.read_bytes()
             metadata = subprocess.check_output(["go", "version", "-m", str(thin)], text=True)
-            assert "vcs.revision=" + commit in metadata and "vcs.modified=false" in metadata
+            assert f"vcs.revision={commit}" in metadata and f"vcs.modified={modified}" in metadata
         # 随包 ffmpeg 必须是两份原始单架构 Mach-O，逐字节等于已校验的固定 ZIP 内容。
         for arch, cpu in ffmpeg_arches:
-            name = prefix + "ffmpeg/ffmpeg-" + arch
+            name = "ffmpeg/ffmpeg-" + arch
             ffmpeg_binary = package.read(name)
             assert (package.getinfo(name).external_attr >> 16) & 0o777 == 0o755, name
             assert_thin_mach_o(ffmpeg_binary, cpu, name)
@@ -209,7 +226,7 @@ def main():
                 with zipfile.ZipFile(cached) as source:
                     assert ffmpeg_binary == source.read("ffmpeg"), f"{name} 与固定构建不一致（不得 lipo）"
             assert len(ffmpeg_binary) > 10 * 1024 * 1024, name
-        assert package.read(prefix + "ffmpeg/ffmpeg-amd64") != package.read(prefix + "ffmpeg/ffmpeg-arm64")
+        assert package.read("ffmpeg/ffmpeg-amd64") != package.read("ffmpeg/ffmpeg-arm64")
     # 在 --package-only 下也验证 TUI 验收用的隔离配置契约（关闭系统代理、
     # 跳过证书安装、独立下载目录），避免脚本改回会触碰用户系统设置的配置。
     with tempfile.TemporaryDirectory(prefix="wx-mini-video 配置 ") as directory:
@@ -226,8 +243,8 @@ def main():
         print("已通过 ZIP、双架构、随包 ffmpeg、许可、构建来源、应用图标与权限检查；隔离配置契约通过；未执行 macOS 原生启动")
         return
     with tempfile.TemporaryDirectory(prefix="wx-mini-video 测试 ") as directory:
-        subprocess.run(["/usr/bin/ditto", "-x", "-k", str(archive), directory], check=True)
-        portable = pathlib.Path(directory) / "wx-mini-video-macos"
+        portable = pathlib.Path(directory) / "便携包"
+        subprocess.run(["/usr/bin/ditto", "-x", "-k", str(archive), str(portable)], check=True)
         executable = portable / executable_name
         assert (portable / "data").is_dir(), "便携包解压后缺少 data/ 目录"
         assert executable.stat().st_mode & 0o777 == 0o755

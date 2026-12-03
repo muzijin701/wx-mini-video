@@ -1,4 +1,4 @@
-"""wx-mini-video GitHub Actions 发布辅助工具（前置校验、基线自建 ffmpeg/源码搬运、校验和与中文说明渲染）。"""
+"""wx-mini-video GitHub Actions 发布辅助工具（前置校验、基线自建 ffmpeg/源码搬运与校验和）。"""
 
 from __future__ import annotations
 
@@ -15,13 +15,10 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-TAG_RE = re.compile(r"^v\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.]+)?$")
-APP_VER_RE = re.compile(r'^var\s+AppVer\s*=\s*"([^"]+)"', re.MULTILINE)
-HEADING_RE = re.compile(r"^##\s+(v\d+\.\d+\.\d+(?:[-.][0-9A-Za-z.]+)?)\b", re.MULTILINE)
+TAG_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z.]+)?$")
+APP_VER_RE = re.compile(r'^var[ \t]+AppVer[ \t]*=[ \t]*"([^"]+)"', re.MULTILINE)
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 
-WINDOWS_ZIP = "wx-mini-video-windows-amd64.zip"
-MACOS_ZIP = "wx-mini-video-macos-universal-unsigned.zip"
 BASELINE_PATH = pathlib.Path("build/ffmpeg/release-ffmpeg-baseline.json")
 SOURCES_PATH = pathlib.Path("build/ffmpeg/ffmpeg-corresponding-sources.json")
 
@@ -74,26 +71,11 @@ def _validate_tag(tag: str) -> str:
     return cleaned
 
 
-def extract_changelog_section(changelog_text: str, tag: str) -> tuple[str, str | None]:
-    """抽取 CHANGELOG.md 中 `## <tag>` 的正文内容与相邻上一版本号。"""
-    matches = list(HEADING_RE.finditer(changelog_text))
-    for index, match in enumerate(matches):
-        if match.group(1) != tag:
-            continue
-        start = match.end()
-        line_end = changelog_text.find("\n", start)
-        body_start = len(changelog_text) if line_end == -1 else line_end + 1
-        body_end = matches[index + 1].start() if index + 1 < len(matches) else len(changelog_text)
-        body = changelog_text[body_start:body_end].strip()
-        prev_tag = matches[index + 1].group(1) if index + 1 < len(matches) else None
-        return body, prev_tag
-    raise ValueError(f"CHANGELOG.md 中缺少 '## {tag}' 章节")
-
-
-def _release_download_regex(repo: str, tag: str, asset_name: str) -> re.Pattern[str]:
-    return re.compile(
-        rf"https://github\.com/{re.escape(repo)}/releases/download/{re.escape(tag)}/{re.escape(asset_name)}(?![0-9A-Za-z._-])",
-        re.IGNORECASE,
+def archive_names(tag: str) -> tuple[str, str]:
+    version = _validate_tag(tag).removeprefix("v")
+    return (
+        f"wx-mini-video-{version}-windows-x86_64.zip",
+        f"wx-mini-video-{version}-macos-universal-unsigned.zip",
     )
 
 
@@ -101,6 +83,7 @@ def run_guard(root: pathlib.Path, tag: str) -> None:
     tag = _validate_tag(tag)
     baseline = _load_json(root / BASELINE_PATH)
     repo = str(baseline["repository"])
+    release_url = rf"(?i:https://github\.com/{re.escape(repo)})/releases"
 
     main_go = (root / "main.go").read_text(encoding="utf-8")
     ver_match = APP_VER_RE.search(main_go)
@@ -108,11 +91,6 @@ def run_guard(root: pathlib.Path, tag: str) -> None:
         raise ValueError("未能在 main.go 中找到 var AppVer")
     if ver_match.group(1) != tag:
         raise ValueError(f"main.go AppVer={ver_match.group(1)!r} 与发布标签 {tag!r} 不一致")
-
-    changelog_text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
-    body, _ = extract_changelog_section(changelog_text, tag)
-    if not body:
-        raise ValueError(f"CHANGELOG.md 中 '## {tag}' 章节正文为空")
 
     sources = _load_json(root / SOURCES_PATH)
     expected_platforms = set(baseline["corresponding_sources"].keys())
@@ -127,19 +105,23 @@ def run_guard(root: pathlib.Path, tag: str) -> None:
         if not HEX64_RE.fullmatch(record.get("binary_archive_sha256") or ""):
             raise ValueError(f"{platform} binary_archive_sha256 格式无效")
         url = str(record.get("source_url") or "")
-        if not _release_download_regex(repo, tag, filename).fullmatch(url):
+        if not re.fullmatch(rf"{release_url}/download/{re.escape(tag)}/{re.escape(filename)}", url):
             raise ValueError(f"{platform} source_url={url!r} 未指向当前标签 {tag}")
 
+    windows_zip, macos_zip = archive_names(tag)
+    latest_link = re.compile(rf"\({release_url}/latest\)")
+    zip_link = re.compile(rf"\({release_url}/download/([^/\s)]+/[^/\s)]+\.zip)\)")
     doc_checks = (
-        ("README.md", (WINDOWS_ZIP, MACOS_ZIP)),
-        ("README.en.md", (WINDOWS_ZIP, MACOS_ZIP)),
-        ("docs/macos-usage.md", (MACOS_ZIP,)),
+        ("README.md", (windows_zip, macos_zip)),
+        ("README.en.md", (windows_zip, macos_zip)),
+        ("docs/macos-usage.md", (macos_zip,)),
     )
     for rel_path, assets in doc_checks:
         content = (root / rel_path).read_text(encoding="utf-8")
-        for asset in assets:
-            if not _release_download_regex(repo, tag, asset).search(content):
-                raise ValueError(f"{rel_path} 中的下载链接未更新为 {tag}/{asset}")
+        direct_links = set(zip_link.findall(content))
+        expected_links = {f"{tag}/{asset}" for asset in assets}
+        if direct_links != expected_links and (direct_links or not latest_link.search(content)):
+            raise ValueError(f"{rel_path} 中需要最新 Release 链接或 {tag} 的完整包下载链接")
 
     print(f"Guard 校验通过: {tag}")
 
@@ -217,10 +199,9 @@ def run_fetch_sources(root: pathlib.Path, out_dir: pathlib.Path, source_dir: pat
         print(f"已校验对应源码 {dest.name} ({expected_sha[:12]}...)")
 
 
-def run_write_sha256sums(directory: pathlib.Path) -> pathlib.Path:
+def run_write_sha256sums(directory: pathlib.Path, tag: str) -> pathlib.Path:
     expected_names = sorted([
-        WINDOWS_ZIP,
-        MACOS_ZIP,
+        *archive_names(tag),
         "corresponding-source-windows-amd64.tar.gz",
         "corresponding-source-darwin-amd64.tar.gz",
         "corresponding-source-darwin-arm64.tar.gz",
@@ -235,50 +216,6 @@ def run_write_sha256sums(directory: pathlib.Path) -> pathlib.Path:
     sums_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"已生成 {sums_path}")
     return sums_path
-
-
-def run_render_notes(root: pathlib.Path, tag: str, repo: str, out_path: pathlib.Path, run_url: str = "") -> pathlib.Path:
-    tag = _validate_tag(tag)
-    changelog_text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
-    body, prev_tag = extract_changelog_section(changelog_text, tag)
-    base_dl = f"https://github.com/{repo}/releases/download/{tag}"
-
-    lines = [
-        "## 本版更新",
-        "",
-        body,
-        "",
-        "## 下载与校验",
-        "",
-        "| 平台 | 完整包 |",
-        "| --- | --- |",
-        f"| Windows 64 位 | [Windows ZIP]({base_dl}/{WINDOWS_ZIP}) |",
-        f"| macOS 13+ · Intel / Apple Silicon | [Mac 通用 ZIP（未签名测试包）]({base_dl}/{MACOS_ZIP}) |",
-        "",
-        f"请完整解压。Mac 上请将 `.app` 和随包 `ffmpeg/` 放在同一目录。完整包与对应源码的 SHA-256 见 [SHA256SUMS.txt]({base_dl}/SHA256SUMS.txt)。",
-        "",
-        "随包使用自建 FFmpeg 9.0.2（LGPLv3，静态链接 OpenSSL 3.5.9）。同页提供完整对应源码与构建记录：",
-        "",
-        f"- [Windows amd64 对应源码]({base_dl}/corresponding-source-windows-amd64.tar.gz)",
-        f"- [macOS Intel 对应源码]({base_dl}/corresponding-source-darwin-amd64.tar.gz)",
-        f"- [macOS Apple Silicon 对应源码]({base_dl}/corresponding-source-darwin-arm64.tar.gz)",
-        "",
-        "Windows 完整包与 macOS 通用 ZIP 均由 GitHub Actions 自动构建并通过包内容及原生测试校验；Mac 附件未签名、未公证。",
-        "",
-    ]
-    footer = [
-        f"[中文使用指南](https://github.com/{repo}/blob/{tag}/README.md)",
-        f"[English guide](https://github.com/{repo}/blob/{tag}/README.en.md)",
-        f"[Mac 使用说明](https://github.com/{repo}/blob/{tag}/docs/macos-usage.md)",
-    ]
-    if run_url:
-        footer.append(f"[发布流水线]({run_url})")
-    if prev_tag:
-        footer.append(f"[完整变更](https://github.com/{repo}/compare/{prev_tag}...{tag})")
-    lines.append(" · ".join(footer))
-    out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"已生成 Release 说明: {out_path}")
-    return out_path
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -302,13 +239,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_sums = sub.add_parser("write-sha256sums")
     p_sums.add_argument("--dir", type=pathlib.Path, required=True)
-
-    p_notes = sub.add_parser("render-notes")
-    p_notes.add_argument("--root", type=pathlib.Path, default=pathlib.Path.cwd())
-    p_notes.add_argument("--tag", required=True)
-    p_notes.add_argument("--repo", default="MuZiJin701/wx-mini-video")
-    p_notes.add_argument("--run-url", default="")
-    p_notes.add_argument("--out", type=pathlib.Path, required=True)
+    p_sums.add_argument("--tag", required=True)
 
     args = parser.parse_args(argv)
     try:
@@ -319,9 +250,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "fetch-sources":
             run_fetch_sources(args.root, args.out_dir, args.source_dir)
         elif args.command == "write-sha256sums":
-            run_write_sha256sums(args.dir)
-        elif args.command == "render-notes":
-            run_render_notes(args.root, args.tag, args.repo, args.out, args.run_url)
+            run_write_sha256sums(args.dir, args.tag)
     except (ValueError, OSError, KeyError, zipfile.BadZipFile) as exc:
         print(f"错误: {exc}", file=sys.stderr)
         return 1

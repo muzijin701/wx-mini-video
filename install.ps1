@@ -17,9 +17,12 @@ try {
         $ReleaseApi = "https://api.github.com/repos/$Repo/releases/latest"
         Write-Host "Fetching latest release metadata from $Repo..."
         $Release = Invoke-RestMethod -Uri $ReleaseApi -Headers @{ "User-Agent" = "wx-mini-video-installer" }
-        $Asset = $Release.assets | Where-Object { $_.name -eq "wx-mini-video-windows-amd64.zip" } | Select-Object -First 1
+        $Asset = $Release.assets | Where-Object { $_.name -cmatch '^wx-mini-video-[0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z.]+)?-windows-x86_64\.zip$' } | Select-Object -First 1
         if (-not $Asset) {
-            throw "No Windows release asset 'wx-mini-video-windows-amd64.zip' found in latest release of $Repo."
+            $Asset = $Release.assets | Where-Object { $_.name -eq 'wx-mini-video-windows-amd64.zip' } | Select-Object -First 1
+        }
+        if (-not $Asset) {
+            throw "No Windows ZIP found in latest release of $Repo."
         }
         $ArchivePath = Join-Path $TempDir $Asset.name
         Write-Host "Downloading $($Asset.name)..."

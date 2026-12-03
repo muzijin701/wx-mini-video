@@ -2,22 +2,22 @@
 
 适用 macOS 13 及以上，Apple Silicon 与 Intel 共用一个 ZIP。保留 Windows 版的单主界面、目标 AppID 严格归属、来源未确认媒体、图片、直链视频、直链音频、m3u8 与 HTTP-FLV 直播流录制。
 
-[下载 v0.3.0 Mac 通用 ZIP](https://github.com/MuZiJin701/wx-mini-video/releases/download/v0.3.0/wx-mini-video-macos-universal-unsigned.zip)。Mac 与 Windows 包在同一 [v0.3.0 Release](https://github.com/MuZiJin701/wx-mini-video/releases/tag/v0.3.0) 并列提供，附件摘要见发布说明。完整中文使用指南见 [README.md](https://github.com/MuZiJin701/wx-mini-video/blob/main/README.md)。
-
-`wx-mini-video-macos-universal-unsigned.zip` 是本地构建的未签名测试包，仅供验证；正式发布须完成 Developer ID 签名、公证与双架构真机验收，并使用不含 `unsigned` 的文件名。
+Mac 通用测试包 `wx-mini-video-<版本>-macos-universal-unsigned.zip` 为未签名构建，与 Windows 包在同一个 Release 提供。附件中的 `SHA256SUMS.txt` 可用于校验下载。 [下载最新版](https://github.com/MuZiJin701/wx-mini-video/releases/latest) · [完整中文使用指南](https://github.com/MuZiJin701/wx-mini-video/blob/main/README.md)
 
 **从 v0.2.1 或更早版本升级。** 先备份旧配置和下载。旧 YAML 配置、外观设置、下载目录和原有 CA 不会自动迁移。首次启动后在新生成的 `config.json` 中重填自定义设置，并在系统提示中信任新生成的本机根证书。
 
 ## 开始使用
 
-1. 完整解压 ZIP，保留 `wx-mini-video.app`、`data/`、`README.md`、`ffmpeg/`（含双架构 ffmpeg 与完整许可文本）和 `THIRD-PARTY-NOTICES.md`；只移动 `.app` 会丢失随包 ffmpeg。自建 ffmpeg 的 LGPLv3 与 OpenSSL 等声明见[第三方声明](https://github.com/MuZiJin701/wx-mini-video/blob/main/THIRD-PARTY-NOTICES.md)。
+1. 将 ZIP 完整解压到单独的目录。新版 ZIP 根目录直接包含 `wx-mini-video.app`、`data/`、`README.md`、`ffmpeg/`（含双架构 ffmpeg 与完整许可文本）和 `THIRD-PARTY-NOTICES.md`。请一起移动这些文件。 [第三方声明](https://github.com/MuZiJin701/wx-mini-video/blob/main/THIRD-PARTY-NOTICES.md)
 2. 双击 `wx-mini-video.app`。被系统阻止时按“隐私与安全性”针对该应用允许；若触发首次运行保护隔离提示，按引导将应用拖出再拖回解压目录后重试。不要把配置或下载放入 `.app` 内部。
 3. 按系统提示允许控制 Terminal。程序打开即自动启动代理并持续发现小程序，界面显示启动状态；在统一目标选择区输入 AppID 后按 `Enter`，或先 `Tab` 聚焦“已发现的小程序”列表（附带自动归纳的业务域名提示），再用 `↑/↓` 选择后按 `Enter`（鼠标点击发现项直接确认）。输入框 Enter 只确认文本，列表 Enter 只确认选中项；确认按钮优先采用主动选择的发现项，继续编辑输入后改为输入值优先。`config.json` 中的 `target.app_id` 只预填输入框，不会自动确认目标。启动失败点击重试按钮或按 `Ctrl+R`，输入框内的单键 `r` 是文本。
 4. 首次启动代理时允许将本机独立根证书加入当前用户默认钥匙串并信任；启用/恢复系统代理会请求管理员授权，TUI 本身以普通用户运行。
 5. 代理运行后重新加载图片或播放音视频：媒体视图默认显示“全部”，`1`–`6` 切换全部 / 图片 / 视频 / 音频 / 直播 / 分段媒体；`↑/↓` 选中，`d`/`Enter` 下载，`o` 打开当前小程序目录；来源未确认媒体以 `?` 标记并入分类。品牌区右侧“外观 ▾”可切换跟随系统/浅色/深色（原子写回 `<数据目录>/config.json`）。HTTP-FLV 直播流标记为“直播流”，持续录制并按 `x` 停止保存为 `.flv`；异常断流时也会自动保存已录内容并提示原因，重试不会覆盖未保存的录制；确认退出时若保存失败会取消退出并保留错误。HLS（m3u8）持续直播录制本轮不支持，m3u8 只按“分段媒体”保存当前播放列表并合并。
 6. 按 `q` 或点击页脚“退出 · Ctrl+Q”退出并恢复原代理；恢复失败时按 `r` 重试，理解影响后可 `f` 强制退出。输入框聚焦时 `q` 是文本，可用 `Ctrl+C`/`Ctrl+Q` 或页脚按钮退出。
 
-便携解压目录旁存在可写的 `data/` 时默认进入**便携模式**，所有配置（`config.json`）、日志（`logs/`）、下载记录（`history.jsonl`）、根证书与私钥（`certificates/root-ca.pem`）以及默认媒体（`downloads/<目标 AppID>/{图片,视频,音频,直播,分段媒体,其他}`）都存放在 `data/` 下；通过安装脚本或 Homebrew 安装并移除 `data/` 后进入**安装模式**，上述数据统一保存在 `~/.wx-mini-video/`，升级不会覆盖用户数据。识别到真实资源标题或 URL 可读文件名时会写入文件名，否则普通资源使用类型、域名与短 ID 命名，直播录制保留时间戳；便携升级时替换 `.app` 与 `ffmpeg/` 并保留 `data/`；程序启动不会清空已有下载目录。**请勿将包含 `data/certificates/` 的便携目录分享给他人。**
+`.app` 旁存在 `data/` 时锁定**便携模式**。如果 `data/` 不是可写的普通目录（例如是符号链接），程序会报错退出。仅在 `data/` 不存在时进入**安装模式**，数据统一保存在 `~/.wx-mini-video/`。安装脚本和 Homebrew 安装时会移除随包的空 `data/`。
+
+配置、日志、下载记录、根证书与私钥及默认媒体都存放在数据目录。识别到真实资源标题或 URL 可读文件名时将用于命名，否则普通资源使用类型、域名与短 ID，直播录制保留时间戳。便携升级时替换 `.app` 和 `ffmpeg/`，保留原有 `data/`。**请勿分享包含 `data/certificates/` 的便携目录。**
 
 ## 网络与证书排障
 

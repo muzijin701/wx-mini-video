@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
     steps:
       - name: 解析目标标签
         id: resolve
@@ -42,6 +43,7 @@ jobs:
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -126,8 +128,8 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release-windows-amd64
-          path: dist/wx-mini-video-windows-amd64.zip
+          name: release-windows-x86_64
+          path: dist/wx-mini-video-${{ needs.guard.outputs.version }}-windows-x86_64.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -193,7 +195,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-macos-universal
-          path: dist/wx-mini-video-macos-universal-unsigned.zip
+          path: dist/wx-mini-video-${{ needs.guard.outputs.version }}-macos-universal-unsigned.zip
           if-no-files-found: error
           retention-days: 7
 
@@ -223,14 +225,13 @@ jobs:
       - name: 收集完整包、拉取对应源码并生成 SHA256SUMS.txt
         env:
           TAG: ${{ needs.guard.outputs.tag }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          VERSION: ${{ needs.guard.outputs.version }}
         run: |
           mkdir -p release-files
-          cp release-artifacts/release-windows-amd64/wx-mini-video-windows-amd64.zip release-files/
-          cp release-artifacts/release-macos-universal/wx-mini-video-macos-universal-unsigned.zip release-files/
+          cp "release-artifacts/release-windows-x86_64/wx-mini-video-$VERSION-windows-x86_64.zip" release-files/
+          cp "release-artifacts/release-macos-universal/wx-mini-video-$VERSION-macos-universal-unsigned.zip" release-files/
           python3 -B build/release/release_tool.py fetch-sources --root . --out-dir release-files
-          python3 -B build/release/release_tool.py write-sha256sums --dir release-files
-          python3 -B build/release/release_tool.py render-notes --root . --tag "$TAG" --repo "$GITHUB_REPOSITORY" --run-url "$RUN_URL" --out release-notes.md
+          python3 -B build/release/release_tool.py write-sha256sums --dir release-files --tag "$TAG"
           ls -lh release-files
 
       - name: 生成构建溯源证明
@@ -253,7 +254,7 @@ jobs:
           fi
           gh release create "$TAG" release-files/* \
             --title "wx-mini-video $TAG" \
-            --notes-file release-notes.md \
+            --generate-notes \
             --verify-tag
 
       - name: 校验公网对应源码入口与摘要

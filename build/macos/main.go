@@ -30,6 +30,8 @@ const (
 	bundledFFmpegEnv = "WXMV_FFMPEG_DIR"
 )
 
+var appVersionPattern = regexp.MustCompile(`(?m)^var[ \t]+AppVer[ \t]*=[ \t]*"v([0-9]+\.[0-9]+\.[0-9]+(?:[-.][0-9A-Za-z.]+)?)"`)
+
 func main() {
 	if err := build(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -45,6 +47,16 @@ func build() error {
 	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
 		return fmt.Errorf("请在仓库根目录运行: %w", err)
 	}
+	source, err := os.ReadFile(filepath.Join(root, "main.go"))
+	if err != nil {
+		return err
+	}
+	match := appVersionPattern.FindSubmatch(source)
+	if match == nil {
+		return fmt.Errorf("未能从 main.go 读取 AppVer")
+	}
+	version := string(match[1])
+
 	dist := filepath.Join(root, "dist", "wx-mini-video-macos")
 	app := filepath.Join(dist, "wx-mini-video.app", "Contents")
 	if err := os.MkdirAll(filepath.Join(app, "MacOS"), 0o755); err != nil {
@@ -75,15 +87,7 @@ func build() error {
 	if err := copyAppIcon(root, app); err != nil {
 		return err
 	}
-	source, err := os.ReadFile(filepath.Join(root, "main.go"))
-	if err != nil {
-		return err
-	}
-	version := regexp.MustCompile(`var AppVer = "v([^"]+)"`).FindSubmatch(source)
-	if len(version) != 2 {
-		return fmt.Errorf("未能从 main.go 读取版本")
-	}
-	if err := os.WriteFile(filepath.Join(app, "Info.plist"), []byte(infoPlist(string(version[1]))), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(app, "Info.plist"), []byte(infoPlist(version)), 0o644); err != nil {
 		return err
 	}
 	for src, dst := range map[string]string{"docs/macos-usage.md": "README.md"} {
@@ -101,11 +105,11 @@ func build() error {
 	if err := prepareBundledFFmpeg(root, dist); err != nil {
 		return err
 	}
-	zipPath := filepath.Join(root, "dist", "wx-mini-video-macos-universal-unsigned.zip")
+	zipPath := filepath.Join(root, "dist", "wx-mini-video-"+version+"-macos-universal-unsigned.zip")
 	if err := writePackage(dist, zipPath); err != nil {
 		return err
 	}
-	fmt.Printf("已构建未签名测试包: %s\n正式公开发布前须在 Mac 上完成签名、公证和真机验收。\n", zipPath)
+	fmt.Printf("已构建未签名测试包: %s\n", zipPath)
 	return nil
 }
 
@@ -384,7 +388,7 @@ func writePackage(root, path string) (err error) {
 	defer func() { err = errors.Join(err, file.Close()) }()
 	archive := zip.NewWriter(file)
 	// Ship an empty data/ directory so unpacked release archives start in portable mode.
-	dataHeader := &zip.FileHeader{Name: "wx-mini-video-macos/data/", Method: zip.Store}
+	dataHeader := &zip.FileHeader{Name: "data/", Method: zip.Store}
 	dataHeader.SetMode(os.ModeDir | 0o755)
 	if _, err := archive.CreateHeader(dataHeader); err != nil {
 		archive.Close()
@@ -410,7 +414,7 @@ func writePackage(root, path string) (err error) {
 			archive.Close()
 			return err
 		}
-		header := &zip.FileHeader{Name: "wx-mini-video-macos/" + entry.name, Method: zip.Deflate}
+		header := &zip.FileHeader{Name: entry.name, Method: zip.Deflate}
 		header.SetMode(entry.mode)
 		writer, err := archive.CreateHeader(header)
 		if err != nil {

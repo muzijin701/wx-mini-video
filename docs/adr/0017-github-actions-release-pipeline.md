@@ -2,6 +2,8 @@
 
 状态：已实施（2026-12-02）。补充并细化 [ADR 0010](0010-source-built-ffmpeg.md) 中关于正式分发随包自建 `ffmpeg` 与同页提供 GPLv3 对应源码的自动化发布约束。
 
+当前 ZIP 契约、文档链接校验和 Release 说明生成方式见 [ADR 0018](0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.md)。下文记录原始决策。
+
 ## 背景
 
 此前每次发布新版本都需要在本地手工执行版本修改、分别在 Windows 与 macOS 环境打包、手工生成 `SHA256SUMS.txt`、搬运三份自建 `ffmpeg` 的对应源码归档并上传 GitHub Release，既容易遗漏文档链接或 `AppVer` 一致性，也缺少多机原生校验与构建溯源证明。

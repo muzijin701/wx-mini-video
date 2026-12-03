@@ -27,12 +27,16 @@ else
   echo "Fetching latest release metadata from $REPO..."
   curl -fsSL "$API_URL" -o "$RELEASE_JSON"
 
-  ASSET_URL="$(grep -Eo 'https://[^"]+wx-mini-video-macos-universal-unsigned\.zip' "$RELEASE_JSON" | head -n 1 || true)"
+  ASSET_URL="$(grep -Eo 'https://[^"[:space:]]+/wx-mini-video-[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?-macos-universal-unsigned\.zip"' "$RELEASE_JSON" | head -n 1 || true)"
+  if [ -z "$ASSET_URL" ]; then
+    ASSET_URL="$(grep -Eo 'https://[^"[:space:]]+/wx-mini-video-macos-universal-unsigned\.zip"' "$RELEASE_JSON" | head -n 1 || true)"
+  fi
   if [ -z "$ASSET_URL" ]; then
     echo "Error: Could not find macOS release asset in $REPO." >&2
     exit 1
   fi
-  ARCHIVE_PATH="$TMP_DIR/wx-mini-video-macos.zip"
+  ASSET_URL="${ASSET_URL%\"}"
+  ARCHIVE_PATH="$TMP_DIR/${ASSET_URL##*/}"
   echo "Downloading $ASSET_URL..."
   curl -fsSL "$ASSET_URL" -o "$ARCHIVE_PATH"
 
@@ -65,10 +69,9 @@ fi
 EXTRACT_DIR="$TMP_DIR/extract"
 mkdir -p "$EXTRACT_DIR"
 unzip -q "$ARCHIVE_PATH" -d "$EXTRACT_DIR"
-if [ -d "$EXTRACT_DIR/wx-mini-video-macos" ]; then
+SRC_DIR="$EXTRACT_DIR"
+if [ ! -d "$SRC_DIR/wx-mini-video.app" ] && [ -d "$EXTRACT_DIR/wx-mini-video-macos" ]; then
   SRC_DIR="$EXTRACT_DIR/wx-mini-video-macos"
-else
-  SRC_DIR="$EXTRACT_DIR"
 fi
 
 if [ ! -f "$SRC_DIR/wx-mini-video.app/Contents/MacOS/wx-mini-video" ]; then

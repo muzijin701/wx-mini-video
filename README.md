@@ -36,10 +36,12 @@
 
 | 你的电脑 | 下载哪个文件 |
 | --- | --- |
-| Windows 64 位 | [Windows 完整包](https://github.com/muzijin701/wx-mini-video/releases/download/v0.3.0/wx-mini-video-windows-amd64.zip) |
-| macOS 13 及以上，Intel 或 Apple Silicon | [Mac 通用包（测试版）](https://github.com/muzijin701/wx-mini-video/releases/download/v0.3.0/wx-mini-video-macos-universal-unsigned.zip) |
+| Windows 64 位（x86-64） | `wx-mini-video-<版本>-windows-x86_64.zip` |
+| macOS 13 及以上，Intel 或 Apple Silicon | `wx-mini-video-<版本>-macos-universal-unsigned.zip` |
 
-**下载后先完整解压，不要直接在压缩包里运行。** 合并媒体所需的工具已随包附带，无需另外安装。
+在最新 Release 的附件中选择对应平台的 ZIP，并完整解压到单独的目录。新版 ZIP 将程序、`data/`、`ffmpeg/` 与说明文件直接放在压缩包根目录，合并媒体所需的工具已随包附带。
+
+程序旁存在 `data/` 时锁定便携模式。若 `data/` 不可写、是普通文件、符号链接或 Windows 目录联接，启动会报错。安装模式仅在程序旁没有 `data/` 时使用 `~/.wx-mini-video/`。
 
 Mac 版仍在测试，首次打开可能受到系统拦截，请参照 [Mac 使用说明](https://github.com/muzijin701/wx-mini-video/blob/main/docs/macos-usage.md)。
 
@@ -118,6 +120,6 @@ Windows 双击解压后的 `wx-mini-video.exe`；Mac 双击 `wx-mini-video.app`�
 
 通过包管理器或一键脚本安装时，升级会自动替换程序目录而不触碰 `~/.wx-mini-video/` 中的配置、证书与下载数据。使用手动下载的完整包升级前，请先退出旧程序并保留自己的 `data/` 文件夹。
 
-[详细排障与配置](https://github.com/muzijin701/wx-mini-video/blob/main/docs/guide.md#排障) · [更新记录](https://github.com/muzijin701/wx-mini-video/blob/main/CHANGELOG.md) · [第三方组件与许可](THIRD-PARTY-NOTICES.md)
+[详细排障与配置](https://github.com/muzijin701/wx-mini-video/blob/main/docs/guide.md#排障) · [版本与更新说明](https://github.com/muzijin701/wx-mini-video/releases) · [第三方组件与许可](THIRD-PARTY-NOTICES.md)
 
 仅保存你有权获取的内容，并遵守相关法律和平台规则。

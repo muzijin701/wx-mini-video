@@ -3,8 +3,6 @@ setlocal enabledelayedexpansion
 
 set ROOT_DIR=%~dp0..\..
 for %%I in ("%ROOT_DIR%") do set ROOT_DIR=%%~fI
-set DIST_DIR=%ROOT_DIR%\dist\wx-mini-video-windows-amd64
-set ZIP_PATH=%ROOT_DIR%\dist\wx-mini-video-windows-amd64.zip
 set FFMPEG_CACHE=%ROOT_DIR%\dist\ffmpeg-cache
 
 set TARGET=%~1
@@ -16,6 +14,11 @@ echo Unknown target: %TARGET%
 goto usage
 
 :windows
+set "ZIP_NAME="
+for /f "delims=" %%I in ('powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT_DIR%\build\windows\verify-package.ps1" -PrintArchiveName') do set "ZIP_NAME=%%I"
+if not defined ZIP_NAME exit /b 1
+for %%I in ("%ZIP_NAME%") do set "DIST_DIR=%ROOT_DIR%\dist\%%~nI"
+set "ZIP_PATH=%ROOT_DIR%\dist\%ZIP_NAME%"
 call :prepare
 if errorlevel 1 exit /b 1
 call :compile

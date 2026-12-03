@@ -1,6 +1,6 @@
 # 维护指南
 
-用户快速上手见 [README.md](../README.md)，领域术语见 [GLOSSARY.md](../GLOSSARY.md)，版本记录见 [CHANGELOG.md](../CHANGELOG.md)，macOS 说明见 [docs/macos-usage.md](macos-usage.md)，架构决策见 [docs/adr/](adr/)。
+快速上手见 [README.md](../README.md) 和 [macOS 使用说明](macos-usage.md)。维护参考见 [领域术语](../GLOSSARY.md)、[架构决策](adr/) 和 [GitHub Releases](https://github.com/MuZiJin701/wx-mini-video/releases)。
 
 ## 架构与目录
 
@@ -9,7 +9,7 @@
 | 路径 | 职责 |
 | --- | --- |
 | `main.go`、`internal/system/` | 启动入口、Windows 终端复用与双击转交 Terminal、系统代理与进程管理 |
-| `internal/config/` | 两级数据目录选址（`data/` → `~/.wx-mini-video`）、`config.json` 严格校验与原子写回 |
+| `internal/config/` | 便携模式锁定与安装模式选址、`config.json` 严格校验与原子写回 |
 | `internal/logging/` | 三层有界日志（`app.log` / `sniffer.jsonl` 单份 `.prev` 覆盖轮转、`logs/ffmpeg/` 保留 20 份） |
 | `internal/certificate/` | 根证书生成/复用、指纹信任检查、ACL 权限收紧与不支持磁盘降级告警、旧共享证书清理 |
 | `internal/app/` | 代理、目标、候选、下载器与日志器编排；下载阶段直播状态回写 |
@@ -23,11 +23,11 @@
 | `build/windows/` | `build.bat`、Windows ffmpeg 获取、包校验与 `.syso` 图标资源生成（`genicon/`） |
 | `build/macos/` | macOS 通用包构建、`Info.plist`、权限、`sign-macos.sh` 与 `verify-macos.py` |
 | `build/ffmpeg/` | 固定源码自建 LGPLv3 ffmpeg 脚本、样片验证、`release-ffmpeg-baseline.json` 与 `verify-release-sources.py` |
-| `build/release/`、`.github/workflows/release.yml` | tag 驱动自动发版：前置一致性和防覆盖校验、基线自建 ffmpeg 与对应源码搬运校验、`SHA256SUMS.txt`、溯源证明与中文说明渲染 |
+| `build/release/`、`.github/workflows/release.yml` | 标签驱动发版，负责一致性和防覆盖校验、校验并搬运基线自建 ffmpeg 与对应源码、生成 `SHA256SUMS.txt` 和溯源证明，以及发布 GitHub 自动生成的更新说明 |
 
 核心边界遵循已记录的 ADR：
 
-- **两目录分离与数据选址**：程序只区分**程序目录**（只读二进制、随包 `ffmpeg/` 与说明）与**数据目录**（[ADR 0015](adr/0015-two-dir-layout-config-json-and-bounded-logs.md)）。数据目录按 `1. 程序目录旁可写 data/（便携模式）→ 2. ~/.wx-mini-video（安装模式）` 两级解析，不兼容旧版 `wx-mini-video.yaml` / `downloads/ui.json` 与系统缓存目录证书路径。
+- 程序与数据分开存放。程序旁 `data/` 存在时锁定便携模式，要求可写的普通目录，拒绝符号链接和 Windows 重解析点。仅在 `data/` 不存在时检查 `~/.wx-mini-video`。 [ADR 0015](adr/0015-two-dir-layout-config-json-and-bounded-logs.md) · [ADR 0018](adr/0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.md)
 - **启动与权限**：Windows 命令行启动一律复用当前终端并继承窗口尺寸，仅双击 `.exe` 落入独占传统 `conhost.exe` 时才转交 Windows Terminal（[ADR 0016](adr/0016-windows-terminal-reuse.md)）；主程序以当前用户运行并写入 `HKCU` 代理，仅证书操作触发 UAC（[ADR 0009](adr/0009-user-scoped-windows-runtime.md)）；macOS 通过系统授权管理活动网络服务代理并将证书写入当前用户钥匙串（[ADR 0006](adr/0006-macos-portable-distribution.md)）。
 - **发现与严格归属**：启动即自动代理并持续发现（`target.app_id` 仅预填输入框），只有能从 `servicewechat.com/<AppID>/<版本>/page-frame.html` 解析出匹配 AppID 的资源才是目标候选，其余媒体按 `?` 归入来源未确认（[ADR 0008](adr/0008-target-attribution.md)）。
 - **UI、分类与标题命名**：固定 `1 全部 / 2 图片 / 3 视频 / 4 音频 / 5 直播 / 6 分段媒体` 六页签，HTTP-FLV 持续录制可随时按 `x` 停止或断流提交为 `.flv`（不支持 HLS 直播录制，见 [ADR 0013](adr/0013-live-stream-recording.md)）；下载目录仅保存媒体成品与分段临时文件，按 `<下载目录>/<目标 AppID>/{图片,视频,音频,直播,分段媒体,其他}` 隔离，优先使用真实资源标题命名，完整策略见 [ADR 0011](adr/0011-single-main-surface-ui.md)、[ADR 0012](adr/0012-per-appid-download-layout.md)、[ADR 0014](adr/0014-purple-flat-ui-and-readable-names.md)。
@@ -87,11 +87,11 @@ python -B -m unittest discover -s build/release -p "test_*.py"
 git diff --check
 ```
 
-### 自动发布（推荐，见 [ADR 0017](adr/0017-github-actions-release-pipeline.md)）
+### 自动发布
 
-1. 在本地完成代码验证后，确认新版本号（如 `v0.3.1`），同步更新 `main.go` 的 `AppVer`、`CHANGELOG.md`（添加 `## v0.3.1` 章节）、`build/ffmpeg/ffmpeg-corresponding-sources.json` 的 `source_url`，以及 `README.md`、`README.en.md`、`docs/macos-usage.md` 中的下载链接；
-2. 可先运行 `python -B build/release/release_tool.py guard --root . --tag v0.3.1` 自检，再提交推送 `main`；
-3. 获得授权后创建并推送 `v0.3.1` 标签，`.github/workflows/release.yml` 会自动执行前置校验、拉取并强校验 `build/ffmpeg/release-ffmpeg-baseline.json` 中的基线自建 `ffmpeg`、运行 Windows + macOS 双架构测试与打包校验、搬运三份对应源码并生成 `SHA256SUMS.txt`、生成构建溯源证明、从 `CHANGELOG.md` 渲染中文 Release Notes 并公开发布，最后自动运行 `verify-release-sources.py`（严格禁止覆盖已公开发布的 Release）。
+1. 在本地完成验证后，确认新版本号（如 `v0.3.1`），同步更新 `main.go` 的 `AppVer` 和 `build/ffmpeg/ffmpeg-corresponding-sources.json` 的 `source_url`。
+2. 运行 `python -B build/release/release_tool.py guard --root . --tag v0.3.1` 自检，再提交推送 `main`。
+3. 获得授权后创建并推送 `v0.3.1` 标签。工作流校验版本、源码清单和文档链接。通过 Windows 与 macOS 双架构验证后，上传两个带版本号的平铺 ZIP、三份对应源码和 `SHA256SUMS.txt`，生成构建溯源证明，再使用 GitHub 自动生成的更新说明公开发布。公开后自动校验对应源码。已公开的 Release 禁止覆盖。 [ADR 0017](adr/0017-github-actions-release-pipeline.md) · [ADR 0018](adr/0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.md)
 4. 发布成功后按需同步 `muzijin701/scoop-bucket` 与 `muzijin701/homebrew-tap`。
 
 ### 本地手工构建（离线或排障用）
@@ -100,11 +100,11 @@ Windows 与 macOS 各只发布一个完整包；正式自建随包 ffmpeg 通过
 
 ```powershell
 $env:WXMV_FFMPEG_DIR = 'D:\path\to\windows-ffmpeg-bundle'
-cmd /c build\windows\build.bat windows                # 产出 dist\wx-mini-video-windows-amd64.zip（自动清理根级临时 .syso）
+cmd /c build\windows\build.bat windows                # 产出 dist\wx-mini-video-<版本>-windows-x86_64.zip
 $env:WXMV_FFMPEG_DIR = 'D:\path\to\macos-ffmpeg-bundle'
-go run ./build/macos                                  # 产出 dist\wx-mini-video-macos-universal-unsigned.zip
+go run ./build/macos                                  # 产出 dist\wx-mini-video-<版本>-macos-universal-unsigned.zip
 python -B build/macos/verify-macos.py --package-only  # Windows 上检查 Mac ZIP 契约；Mac 上不加 --package-only 运行完整验证
 Remove-Item Env:WXMV_FFMPEG_DIR
 ```
 
-公开发布前在 Mac 完成签名公证（`bash build/macos/sign-macos.sh`）并运行 `python3 build/ffmpeg/verify-release-sources.py` 核对随包自建 ffmpeg 源码索引与摘要。推送、打标签与创建 Release 须有明确授权。
+macOS 自动发布包为未签名测试版，可在原生 macOS 上运行完整验证。发布后运行 `python3 build/ffmpeg/verify-release-sources.py` 可再次核对随包自建 ffmpeg 源码索引与摘要。推送、打标签与创建 Release 须有明确授权。

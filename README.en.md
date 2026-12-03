@@ -36,10 +36,12 @@ After installation, launch from your terminal using `wx-mini-video` or the short
 
 | Your computer | File to download |
 | --- | --- |
-| 64-bit Windows | [Complete Windows package](https://github.com/muzijin701/wx-mini-video/releases/download/v0.3.0/wx-mini-video-windows-amd64.zip) |
-| macOS 13 or later, Intel or Apple Silicon | [Universal Mac package (test build)](https://github.com/muzijin701/wx-mini-video/releases/download/v0.3.0/wx-mini-video-macos-universal-unsigned.zip) |
+| 64-bit Windows (x86-64) | `wx-mini-video-<version>-windows-x86_64.zip` |
+| macOS 13 or later, Intel or Apple Silicon | `wx-mini-video-<version>-macos-universal-unsigned.zip` |
 
-**Extract the whole ZIP before running the app.** The tools needed to merge media are included; no separate installation is needed.
+Choose your platform's ZIP from the latest release and extract it to a dedicated folder. New ZIPs put the app, `data/`, `ffmpeg/`, and documentation at the archive root. The tools needed to merge media are included.
+
+When `data/` is present beside the app, the app runs in portable mode. Startup fails if `data/` is unwritable, a regular file, a symlink, or a Windows junction. Installed mode uses `~/.wx-mini-video/` only when `data/` is absent.
 
 The Mac version is still a test build and may be blocked on first launch. See the [Mac instructions (Chinese)](https://github.com/muzijin701/wx-mini-video/blob/main/docs/macos-usage.md).
 
@@ -120,6 +122,6 @@ The mouse wheel scrolls the resource list without changing your selection. “�
 
 Package-manager and one-line installer upgrades replace only the program directory while leaving your settings, certificates, and downloads in `~/.wx-mini-video/` untouched. For manual portable archives, quit the old app and keep your `data/` folder before upgrading.
 
-[Troubleshooting and configuration (Chinese)](https://github.com/muzijin701/wx-mini-video/blob/main/docs/guide.md#排障) · [Change log (Chinese)](https://github.com/muzijin701/wx-mini-video/blob/main/CHANGELOG.md) · [Third-party components and licenses](THIRD-PARTY-NOTICES.md)
+[Troubleshooting and configuration (Chinese)](https://github.com/muzijin701/wx-mini-video/blob/main/docs/guide.md#排障) · [Release history and notes](https://github.com/muzijin701/wx-mini-video/releases) · [Third-party components and licenses](THIRD-PARTY-NOTICES.md)
 
 Only save content you have the right to access, and follow applicable laws and platform rules.

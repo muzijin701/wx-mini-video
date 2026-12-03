@@ -11,6 +11,16 @@ verifier = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verifier)
 
 
+class PackageNameTests(unittest.TestCase):
+    def test_archive_name_uses_current_app_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (pathlib.Path(directory) / "main.go").write_text('var AppVer = "v1.2.3"\n', encoding="utf-8")
+            name = subprocess.check_output(
+                [sys.executable, verifier.__file__, "--print-archive-name"], cwd=directory, text=True,
+            ).strip()
+            self.assertEqual(name, "wx-mini-video-1.2.3-macos-universal-unsigned.zip")
+
+
 class StartupDiagnosticsTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "PTY drain requires POSIX")
     def test_exit_drains_output_larger_than_the_pty_buffer(self):

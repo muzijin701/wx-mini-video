@@ -51,6 +51,56 @@ func TestResolveDataDirFailsWhenBothTiersUnavailable(t *testing.T) {
 	}
 }
 
+func TestResolveDataDirRejectsPortableFileEvenWithWritableHome(t *testing.T) {
+	program, home := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(program, "data"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ResolveDataDir(filepath.Join(program, "wx-mini-video"), home); err == nil {
+		t.Fatal("expected portable data file to block installed mode")
+	}
+}
+
+func TestResolveDataDirFailsWhenPortablePathCannotBeInspected(t *testing.T) {
+	exe := filepath.Join(t.TempDir(), "invalid\x00", "wx-mini-video")
+	if _, err := ResolveDataDir(exe, t.TempDir()); err == nil {
+		t.Fatal("expected portable path inspection error to block installed mode")
+	}
+}
+
+func TestResolveDataDirRejectsUnsafeLinks(t *testing.T) {
+	testResolveDataDirRejectsLinks(t, func(t *testing.T, target, link string) {
+		if err := os.Symlink(target, link); err != nil {
+			t.Skipf("cannot create symlink: %v", err)
+		}
+	})
+}
+
+func testResolveDataDirRejectsLinks(t *testing.T, makeLink func(*testing.T, string, string)) {
+	t.Helper()
+	for _, where := range []string{"portable data", "installed data", "home before creation"} {
+		t.Run(where, func(t *testing.T) {
+			program, target := t.TempDir(), t.TempDir()
+			home := filepath.Join(t.TempDir(), "home")
+			if where == "home before creation" {
+				makeLink(t, target, home)
+			} else {
+				if err := os.Mkdir(home, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				link := filepath.Join(home, HomeDataDir)
+				if where == "portable data" {
+					link = filepath.Join(program, "data")
+				}
+				makeLink(t, target, link)
+			}
+			if _, err := ResolveDataDir(filepath.Join(program, "wx-mini-video"), home); err == nil {
+				t.Fatal("expected linked directory to be rejected")
+			}
+		})
+	}
+}
+
 func TestMacBundleProgramDirResolvesOutsideApp(t *testing.T) {
 	root := t.TempDir()
 	exe := filepath.Join(root, "wx-mini-video.app", "Contents", "MacOS", "wx-mini-video")

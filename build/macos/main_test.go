@@ -105,7 +105,7 @@ func TestPackagePreservesExecutableModeAndExcludesRuntimeData(t *testing.T) {
 	for _, file := range archive.File {
 		name := file.Name
 		modes[name] = file.Mode().Perm()
-		if name == "wx-mini-video-macos/data/" && file.FileInfo().IsDir() && file.UncompressedSize64 == 0 {
+		if name == "data/" && file.FileInfo().IsDir() && file.UncompressedSize64 == 0 {
 			foundEmptyDataDir = true
 		}
 	}
@@ -113,19 +113,19 @@ func TestPackagePreservesExecutableModeAndExcludesRuntimeData(t *testing.T) {
 		t.Fatal("package missing empty data/ directory entry")
 	}
 	for _, name := range executables {
-		if got := modes["wx-mini-video-macos/"+name]; got != 0o755 {
+		if got := modes[name]; got != 0o755 {
 			t.Fatalf("ZIP lost executable permissions for %s: %v", name, got)
 		}
 	}
 	for _, name := range documents {
-		if got := modes["wx-mini-video-macos/"+name]; got != 0o644 {
+		if got := modes[name]; got != 0o644 {
 			t.Fatalf("ZIP mode for %s = %v, want 0644", name, got)
 		}
 	}
-	if _, ok := modes["wx-mini-video-macos/downloads/private.pem"]; ok {
+	if _, ok := modes["downloads/private.pem"]; ok {
 		t.Fatal("package included runtime data")
 	}
-	if _, ok := modes["wx-mini-video-macos/data/config.json"]; ok {
+	if _, ok := modes["data/config.json"]; ok {
 		t.Fatal("package included local data/config.json")
 	}
 }
