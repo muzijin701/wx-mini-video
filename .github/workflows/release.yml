@@ -126,6 +126,10 @@ jobs:
           cmd /c build\windows\build.bat windows
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Smoke-test installation and upgrade
+        shell: pwsh
+        run: python -B build/release/smoke_install.py --platform windows "dist/wx-mini-video-${{ needs.guard.outputs.version }}-windows-x86_64.zip"
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: release-windows-x86_64
@@ -190,6 +194,9 @@ jobs:
           go run ./build/macos
           python3 build/macos/verify-macos.py
 
+      - name: Smoke-test installation and upgrade
+        run: python3 -B build/release/smoke_install.py --platform macos "dist/wx-mini-video-${{ needs.guard.outputs.version }}-macos-universal-unsigned.zip"
+
       - name: 上传 macOS 通用完整包（仅 arm64 作业上传一次）
         if: matrix.arch == 'arm64'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -232,6 +239,7 @@ jobs:
           cp "release-artifacts/release-macos-universal/wx-mini-video-$VERSION-macos-universal-unsigned.zip" release-files/
           python3 -B build/release/release_tool.py fetch-sources --root . --out-dir release-files
           python3 -B build/release/release_tool.py write-sha256sums --dir release-files --tag "$TAG"
+          (cd release-files && sha256sum --strict --check SHA256SUMS.txt)
           ls -lh release-files
 
       - name: 生成构建溯源证明

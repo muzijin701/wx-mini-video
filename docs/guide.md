@@ -1,6 +1,6 @@
 # 维护指南
 
-快速上手见 [README.md](../README.md) 和 [macOS 使用说明](macos-usage.md)。维护参考见 [领域术语](../GLOSSARY.md)、[架构决策](adr/) 和 [GitHub Releases](https://github.com/MuZiJin701/wx-mini-video/releases)。
+快速上手见 [README.md](../README.md) 、[进阶操作](usage.md) 和 [macOS 使用说明](macos-usage.md)。维护参考见 [领域术语](../GLOSSARY.md)、[架构决策](adr/) 和 [GitHub Releases](https://github.com/MuZiJin701/wx-mini-video/releases)。
 
 ## 架构与目录
 
@@ -91,8 +91,8 @@ git diff --check
 
 1. 在本地完成验证后，确认新版本号（如 `v0.3.1`），同步更新 `main.go` 的 `AppVer` 和 `build/ffmpeg/ffmpeg-corresponding-sources.json` 的 `source_url`。
 2. 运行 `python -B build/release/release_tool.py guard --root . --tag v0.3.1` 自检，再提交推送 `main`。
-3. 获得授权后创建并推送 `v0.3.1` 标签。工作流校验版本、源码清单和文档链接。通过 Windows 与 macOS 双架构验证后，上传两个带版本号的平铺 ZIP、三份对应源码和 `SHA256SUMS.txt`，生成构建溯源证明，再使用 GitHub 自动生成的更新说明公开发布。公开后自动校验对应源码。已公开的 Release 禁止覆盖。 [ADR 0017](adr/0017-github-actions-release-pipeline.md) · [ADR 0018](adr/0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.md)
-4. 发布成功后按需同步 `muzijin701/scoop-bucket` 与 `muzijin701/homebrew-tap`。
+3. 获得授权后创建并推送 `v0.3.1` 标签。工作流校验版本、源码清单和文档链接。通过 Windows 与 macOS 双架构验证后，使用各自的最终 ZIP 在临时目录测试安装、升级和用户数据保留。macOS 另运行隔离 TUI 启动检查；Windows 仅检查二进制与命令别名，不启动代理。然后上传两个带版本号的平铺 ZIP、三份对应源码和 `SHA256SUMS.txt`，生成构建溯源证明，再使用 GitHub 自动生成的更新说明公开发布。公开后自动校验对应源码。已公开的 Release 禁止覆盖。 [ADR 0017](adr/0017-github-actions-release-pipeline.md) · [ADR 0018](adr/0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.md)
+4. 发布和公开附件校验成功后再同步 `muzijin701/scoop-bucket` 与 `muzijin701/homebrew-tap`。
 
 ### 本地手工构建（离线或排障用）
 

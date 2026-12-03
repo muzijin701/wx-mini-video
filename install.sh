@@ -35,35 +35,38 @@ else
     echo "Error: Could not find macOS release asset in $REPO." >&2
     exit 1
   fi
+  SUMS_URL="$(grep -Eo 'https://[^"]+/SHA256SUMS\.txt' "$RELEASE_JSON" | head -n 1 || true)"
+  if [ -z "$SUMS_URL" ]; then
+    echo "Error: No SHA256SUMS.txt asset found in latest release of $REPO." >&2
+    exit 1
+  fi
+
   ASSET_URL="${ASSET_URL%\"}"
   ARCHIVE_PATH="$TMP_DIR/${ASSET_URL##*/}"
   echo "Downloading $ASSET_URL..."
   curl -fsSL "$ASSET_URL" -o "$ARCHIVE_PATH"
 
-  SUMS_URL="$(grep -Eo 'https://[^"]+/SHA256SUMS\.txt' "$RELEASE_JSON" | head -n 1 || true)"
-  if [ -n "$SUMS_URL" ]; then
-    SUMS_PATH="$TMP_DIR/SHA256SUMS.txt"
-    curl -fsSL "$SUMS_URL" -o "$SUMS_PATH"
-    ASSET_NAME="${ASSET_URL##*/}"
-    EXPECTED_HASH="$(awk -v target="$ASSET_NAME" '$2 == target || $2 == "*" target { print $1; exit }' "$SUMS_PATH" | tr '[:upper:]' '[:lower:]')"
-    if [ -z "$EXPECTED_HASH" ]; then
-      echo "Error: Checksum entry for '$ASSET_NAME' not found in SHA256SUMS.txt." >&2
-      exit 1
-    fi
-    if command -v shasum >/dev/null 2>&1; then
-      ACTUAL_HASH="$(shasum -a 256 "$ARCHIVE_PATH" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')"
-    elif command -v sha256sum >/dev/null 2>&1; then
-      ACTUAL_HASH="$(sha256sum "$ARCHIVE_PATH" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')"
-    else
-      echo "Error: Neither shasum nor sha256sum is available to verify archive checksum." >&2
-      exit 1
-    fi
-    if [ "$ACTUAL_HASH" != "$EXPECTED_HASH" ]; then
-      echo "Error: SHA256 verification failed for $ASSET_NAME (expected $EXPECTED_HASH, got $ACTUAL_HASH)." >&2
-      exit 1
-    fi
-    echo "Verified SHA256 checksum."
+  SUMS_PATH="$TMP_DIR/SHA256SUMS.txt"
+  curl -fsSL "$SUMS_URL" -o "$SUMS_PATH"
+  ASSET_NAME="${ASSET_URL##*/}"
+  EXPECTED_HASH="$(awk -v target="$ASSET_NAME" '$2 == target || $2 == "*" target { print $1; exit }' "$SUMS_PATH" | tr '[:upper:]' '[:lower:]')"
+  if [ -z "$EXPECTED_HASH" ]; then
+    echo "Error: Checksum entry for '$ASSET_NAME' not found in SHA256SUMS.txt." >&2
+    exit 1
   fi
+  if command -v shasum >/dev/null 2>&1; then
+    ACTUAL_HASH="$(shasum -a 256 "$ARCHIVE_PATH" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')"
+  elif command -v sha256sum >/dev/null 2>&1; then
+    ACTUAL_HASH="$(sha256sum "$ARCHIVE_PATH" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')"
+  else
+    echo "Error: Neither shasum nor sha256sum is available to verify archive checksum." >&2
+    exit 1
+  fi
+  if [ "$ACTUAL_HASH" != "$EXPECTED_HASH" ]; then
+    echo "Error: SHA256 verification failed for $ASSET_NAME (expected $EXPECTED_HASH, got $ACTUAL_HASH)." >&2
+    exit 1
+  fi
+  echo "Verified SHA256 checksum."
 fi
 
 EXTRACT_DIR="$TMP_DIR/extract"

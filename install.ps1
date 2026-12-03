@@ -24,32 +24,34 @@ try {
         if (-not $Asset) {
             throw "No Windows ZIP found in latest release of $Repo."
         }
+        $SumsAsset = $Release.assets | Where-Object { $_.name -eq "SHA256SUMS.txt" } | Select-Object -First 1
+        if (-not $SumsAsset) {
+            throw "No SHA256SUMS.txt asset found in latest release of $Repo."
+        }
+
         $ArchivePath = Join-Path $TempDir $Asset.name
         Write-Host "Downloading $($Asset.name)..."
         Invoke-WebRequest -Uri $Asset.browser_download_url -OutFile $ArchivePath
 
-        $SumsAsset = $Release.assets | Where-Object { $_.name -eq "SHA256SUMS.txt" } | Select-Object -First 1
-        if ($SumsAsset) {
-            $SumsPath = Join-Path $TempDir "SHA256SUMS.txt"
-            Invoke-WebRequest -Uri $SumsAsset.browser_download_url -OutFile $SumsPath
-            $ExpectedHash = $null
-            foreach ($line in (Get-Content -Path $SumsPath -Encoding UTF8)) {
-                if ($line -match '^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$') {
-                    if ($Matches[2] -eq $Asset.name) {
-                        $ExpectedHash = $Matches[1].ToLowerInvariant()
-                        break
-                    }
+        $SumsPath = Join-Path $TempDir "SHA256SUMS.txt"
+        Invoke-WebRequest -Uri $SumsAsset.browser_download_url -OutFile $SumsPath
+        $ExpectedHash = $null
+        foreach ($line in (Get-Content -Path $SumsPath -Encoding UTF8)) {
+            if ($line -match '^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$') {
+                if ($Matches[2] -eq $Asset.name) {
+                    $ExpectedHash = $Matches[1].ToLowerInvariant()
+                    break
                 }
             }
-            if (-not $ExpectedHash) {
-                throw "Checksum entry for '$($Asset.name)' not found in SHA256SUMS.txt."
-            }
-            $ActualHash = (Get-FileHash -Algorithm SHA256 -Path $ArchivePath).Hash.ToLowerInvariant()
-            if ($ActualHash -ne $ExpectedHash) {
-                throw "SHA256 verification failed for $($Asset.name): expected $ExpectedHash, got $ActualHash."
-            }
-            Write-Host "Verified SHA256 checksum."
         }
+        if (-not $ExpectedHash) {
+            throw "Checksum entry for '$($Asset.name)' not found in SHA256SUMS.txt."
+        }
+        $ActualHash = (Get-FileHash -Algorithm SHA256 -Path $ArchivePath).Hash.ToLowerInvariant()
+        if ($ActualHash -ne $ExpectedHash) {
+            throw "SHA256 verification failed for $($Asset.name): expected $ExpectedHash, got $ActualHash."
+        }
+        Write-Host "Verified SHA256 checksum."
     }
 
     Write-Host "Extracting archive..."
