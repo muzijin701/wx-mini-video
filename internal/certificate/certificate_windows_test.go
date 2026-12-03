@@ -301,7 +301,19 @@ func TestManagedPrivateKeyHasProtectedUserACL(t *testing.T) {
 			t.Fatal("private key inherits unrestricted ACL")
 		}
 		text := sd.String()
-		if strings.Count(text, "(A;") != 2 || !strings.Contains(text, user.User.Sid.String()) || !strings.Contains(text, ";;;SY)") {
+		inheritance := ""
+		if path == dir {
+			inheritance = "OICI"
+		}
+		expected, err := windows.SecurityDescriptorFromString(
+			"D:(A;" + inheritance + ";FA;;;SY)(A;" + inheritance + ";FA;;;" + user.User.Sid.String() + ")")
+		if err != nil {
+			t.Fatal(err)
+		}
+		expectedText := expected.String()
+		expectedAceStart := strings.Index(expectedText, "(")
+		aceStart := strings.Index(text, "(")
+		if expectedAceStart < 0 || aceStart < 0 || text[aceStart:] != expectedText[expectedAceStart:] {
 			t.Fatalf("unexpected access control: %s", text)
 		}
 	}
