@@ -26,4 +26,37 @@
 | 查看详情 / 日志 | `i` / `l` |
 | 退出并恢复代理 | `Ctrl+Q` |
 
-下载或录制中退出时，按提示确认并等待保存。更详细的故障处理见 [排障指南](guide.md#排障)。
+下载或录制中退出时，按提示确认并等待保存。
+
+## 配置说明
+
+全局配置保存在数据目录下的 `config.json`（首次启动自动生成），修改后重启生效：
+
+| 配置 | 默认值 | 含义 |
+| --- | --- | --- |
+| `appearance` | `"system"` | 外观模式：`system` / `light` / `dark`（界面切换即时保存） |
+| `download.dir` | `""` | 自定义下载目录；留空使用 `<数据目录>/downloads`，支持 `~/` |
+| `download.ffmpeg` | `""` | 显式 ffmpeg 路径，优先级最高 |
+| `download.mode` | `"auto"` | 分片 ≥20 时并发预取，否则由 ffmpeg 拉取；可选 `prefetch` / `remote-ffmpeg` |
+| `download.segment_concurrency` / `segment_retries` | `6` / `3` | 分片预取并发数（1–64）与重试次数（0–20） |
+| `download.keep_segments` | `false` | 合并成功后是否保留分片缓存 |
+| `capture.show_unattributed` | `true` | 是否显示来源未确认媒体（`?`） |
+| `proxy.system` | `true` | 启动时设置、退出时恢复系统代理 |
+| `proxy.hostname` / `proxy.port` | `"127.0.0.1"` / `2023` | 本地监听地址与端口（1–65535） |
+| `proxy.upstream_proxy` | `""` | 上游代理地址 |
+| `target.app_id` | `""` | 预填目标 AppID（启动不自动选定） |
+
+## 排障
+
+| 现象 | 处理 |
+| --- | --- |
+| 异常退出后网络不通 | 重开程序 → 等「代理运行中」→ `Ctrl+Q` 正常退出；仍异常时在系统代理设置移除残留地址 |
+| 启动即发现但无目标 | 发现不等于选定；选择列表项或输入 AppID 后按 `Enter` / 点击确认 |
+| 输入后按 `r` 没反应 | 输入框聚焦时 `r` 为文本，按 `Tab` 切到列表再选，重试请用 `Ctrl+R` |
+| 证书安装失败 | 确认 UAC/系统授权；仍失败可手动导入 `<数据目录>/WxMiniVideoRoot.cer`，或启动代理后访问 `http://127.0.0.1:2023/cert` |
+| 没有候选或缺少音频 | 核对目标 AppID，切回 `1 全部` 或 `4 音频` 后在微信重放；`?` 项不计入目标候选 |
+| 来源未确认媒体较多 | H5/web-view 与部分 CDN 缺少来源信息，列表上限 500 条，可按 `c` 清空 |
+| 想录制 HLS/m3u8 直播 | 不支持 HLS 持续录制；无 `#EXT-X-ENDLIST` 的列表只抓取当前快照合并为 mp4 |
+| 直播一直不结束 | HTTP-FLV 无总长度；按 `x` 停止即可提交为 `.flv`，断流也会自动保存已录内容 |
+| m3u8 预取或合并失败 | 预取失败可调低 `download.segment_concurrency`；合并失败查看 `<数据目录>/logs/ffmpeg/<候选ID>.log` |
+| 中文显示缺失 | 使用 Windows Terminal 并选择支持中文的字体 |

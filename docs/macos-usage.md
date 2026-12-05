@@ -1,5 +1,7 @@
 # macOS 测试版
 
+[English](macos-usage.en.md) · [快速上手](../README.md)
+
 适用 macOS 13 及以上，Apple Silicon 与 Intel 共用一个未签名 ZIP。 [下载最新版](https://github.com/muzijin701/wx-mini-video/releases/latest)。下载、升级和基本操作见 [快速上手](https://github.com/muzijin701/wx-mini-video/blob/main/README.md)；筛选、直播录制及快捷键见 [进阶操作](https://github.com/muzijin701/wx-mini-video/blob/main/docs/usage.md)。
 
 ## 开始使用
@@ -17,7 +19,7 @@
 
 ## 验证反馈
 
-[macOS 原生 CI](https://github.com/MuZiJin701/wx-mini-video/actions/workflows/macos.yml) 在 Intel 和 Apple Silicon 上检查通用包、ffmpeg、分段媒体和隔离终端启动；不替代 Finder 双击、系统授权、终端鼠标/缩放和真实微信验收。
+[macOS 原生 CI](https://github.com/muzijin701/wx-mini-video/actions/workflows/macos.yml) 在 Intel 和 Apple Silicon 上检查通用包、ffmpeg、分段媒体和隔离终端启动；不替代 Finder 双击、系统授权、终端鼠标/缩放和真实微信验收。
 
 反馈故障时请附上处理器、macOS/微信版本、复现步骤和错误摘要。不要发送私钥、Cookie、鉴权头或带签名的完整 URL。
 

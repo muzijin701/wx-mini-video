@@ -1,13 +1,15 @@
 # WeChat Mini Program Media Downloader
 
-Save images, video, and audio loaded by **Mini Programs in desktop WeChat**, or record HTTP-FLV live streams. Only save content you have permission to access, and follow applicable laws and platform rules.
+Capture and save images, videos, and audio from **WeChat Mini Programs** on desktop, with HTTP-FLV live stream recording.
 
 [Download latest](https://github.com/muzijin701/wx-mini-video/releases/latest) · [简体中文](https://github.com/muzijin701/wx-mini-video/blob/main/README.md)
+
+![WeChat Mini Program Media Downloader interface](https://raw.githubusercontent.com/muzijin701/wx-mini-video/main/docs/images/screenshot.png)
 
 ## Supported platforms
 
 - Windows x86-64.
-- macOS 13+ (Intel and Apple Silicon): unsigned preview. If macOS blocks the first launch, see the [Mac instructions (Chinese)](https://github.com/muzijin701/wx-mini-video/blob/main/docs/macos-usage.md).
+- macOS 13+ (Intel and Apple Silicon): unsigned preview. If macOS blocks the first launch, see the [Mac instructions](https://github.com/muzijin701/wx-mini-video/blob/main/docs/macos-usage.en.md).
 
 ## Install
 
@@ -31,8 +33,10 @@ brew install wx-mini-video
 
 Download your ZIP from the [Release assets](https://github.com/muzijin701/wx-mini-video/releases/latest) and extract everything into a dedicated folder. Use `SHA256SUMS.txt` from the same page to check your download.
 
-- Windows: `wx-mini-video-<version>-windows-x86_64.zip`
-- macOS: `wx-mini-video-<version>-macos-universal-unsigned.zip`
+| Platform | Archive | Open after extraction |
+| --- | --- | --- |
+| Windows x86-64 | `wx-mini-video-<version>-windows-x86_64.zip` | `wx-mini-video.exe` |
+| macOS universal (unsigned) | `wx-mini-video-<version>-macos-universal-unsigned.zip` | `wx-mini-video.app` |
 
 ### Install script (alternative)
 
@@ -62,9 +66,10 @@ The interface is currently in Chinese.
 ## Data and upgrades
 
 - Installed copies keep settings, certificates, logs, and the default downloads folder under `~/.wx-mini-video/`. Upgrades only replace the program.
-- Portable copies use `data/` next to the program and save downloads to `data/downloads/` by default. Quit the old version and keep your original `data/` when upgrading. Startup stops if `data/` is not a writable, ordinary directory; it does not switch to installed mode.
+- Portable copies store data in a writable `data/` folder next to the program, with downloads saved to `data/downloads/` by default. Quit the old version and keep your original `data/` when upgrading.
 - From v0.2.1 or earlier, back up your old settings and downloads first. Old YAML, appearance settings, download paths, and root certificates are not migrated. Trust the new certificate when prompted and reapply settings in the new `config.json`.
 - Do not share your data directory: `certificates/` contains a private key.
+- **Uninstall and cleanup**: Quit normally (`Ctrl+Q`) first so the system proxy is restored. Run `scoop uninstall muzijin701/wx-mini-video` or `brew uninstall wx-mini-video` for package-manager installs; remove `%LOCALAPPDATA%\Programs\wx-mini-video` (Windows) or `~/.local/share/wx-mini-video` and `~/.local/bin/wx*` (macOS) for script installs; or delete the extracted folder for portable copies. You can also remove the tool's root certificate from Windows `certmgr.msc` or macOS Keychain Access, then delete `~/.wx-mini-video/` if no longer needed.
 
 ## FAQ
 
@@ -72,4 +77,4 @@ The interface is currently in Chinese.
 - **Live download never ends?** Stop HTTP-FLV recordings manually to save them. HLS/m3u8 only downloads the current playlist, not a continuous live recording.
 - **Network stops working after a crash?** Relaunch the tool, wait for the proxy to run, then press `Ctrl+Q` to quit normally. If restoration fails, choose “重试恢复并退出” (Retry restoration and quit).
 
-[More usage tips](https://github.com/muzijin701/wx-mini-video/blob/main/docs/usage.en.md) · [Configuration, troubleshooting, and maintenance (Chinese)](https://github.com/muzijin701/wx-mini-video/blob/main/docs/guide.md) · [Third-party licenses](THIRD-PARTY-NOTICES.md)
+[More usage tips and troubleshooting](https://github.com/muzijin701/wx-mini-video/blob/main/docs/usage.en.md) · [macOS instructions](https://github.com/muzijin701/wx-mini-video/blob/main/docs/macos-usage.en.md) · [Third-party licenses](THIRD-PARTY-NOTICES.md)

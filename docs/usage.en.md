@@ -26,4 +26,37 @@ If you do not know the AppID, use the “已发现的小程序” (discovered Mi
 | View details / logs | `i` / `l` |
 | Quit and restore the proxy | `Ctrl+Q` |
 
-When quitting during a download or recording, follow the prompt and wait for it to save. For more, see the [troubleshooting guide (Chinese)](guide.md#排障).
+When quitting during a download or recording, follow the prompt and wait for it to save.
+
+## Configuration
+
+Settings are stored in `config.json` inside your data directory (created automatically on first launch) and take effect after restarting:
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `appearance` | `"system"` | Theme mode: `system` / `light` / `dark` (saved immediately from the UI) |
+| `download.dir` | `""` | Custom download folder; leave empty for `<data>/downloads` (`~/` supported) |
+| `download.ffmpeg` | `""` | Explicit path to `ffmpeg` (highest priority) |
+| `download.mode` | `"auto"` | Concurrent prefetch when segments ≥ 20, otherwise ffmpeg; or `prefetch` / `remote-ffmpeg` |
+| `download.segment_concurrency` / `segment_retries` | `6` / `3` | Segment prefetch concurrency (1–64) and retries (0–20) |
+| `download.keep_segments` | `false` | Keep segment cache after merging |
+| `capture.show_unattributed` | `true` | Show unconfirmed-source media (`?`) |
+| `proxy.system` | `true` | Set system proxy on startup and restore on normal exit |
+| `proxy.hostname` / `proxy.port` | `"127.0.0.1"` / `2023` | Local proxy listen host and port (1–65535) |
+| `proxy.upstream_proxy` | `""` | Upstream proxy URL |
+| `target.app_id` | `""` | Pre-fill the target AppID field (does not auto-select on startup) |
+
+## Troubleshooting
+
+| Symptom | What to do |
+| --- | --- |
+| Network stops working after a crash | Relaunch the tool → wait for “代理运行中” → quit with `Ctrl+Q`; if still blocked, clear the leftover proxy in OS settings |
+| Mini Program discovered but not selected | Discovery does not auto-select; pick an item from the list or enter the AppID and press `Enter` |
+| Pressing `r` types a letter instead of retrying | While the input box is focused, letter keys type text; press `Tab` to return to the list or `Ctrl+R` to retry |
+| Certificate install fails | Confirm UAC/OS authorization, or manually import `<data>/WxMiniVideoRoot.cer` (or visit `http://127.0.0.1:2023/cert` while running) |
+| No candidates or missing audio | Check the selected AppID, switch to `1 全部` (All) or `4 音频` (Audio), and replay in WeChat |
+| Many unconfirmed (`?`) items | H5/web-view and some CDNs lack attribution headers; list caps at 500 entries and can be cleared with `c` |
+| Recording HLS/m3u8 live streams | Continuous HLS recording is not supported; playlists without `#EXT-X-ENDLIST` only save the current snapshot as `.mp4` |
+| Live download never ends | HTTP-FLV has no fixed length; press `x` to stop and save `.flv` (disconnects also auto-save) |
+| m3u8 prefetch or merge fails | Lower `download.segment_concurrency`, or inspect `<data>/logs/ffmpeg/<id>.log` |
+| Missing Chinese characters | Use Windows Terminal with a font that supports Chinese glyphs |

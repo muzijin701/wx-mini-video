@@ -1,6 +1,6 @@
 # 维护指南
 
-快速上手见 [README.md](../README.md) 、[进阶操作](usage.md) 和 [macOS 使用说明](macos-usage.md)。维护参考见 [领域术语](../GLOSSARY.md)、[架构决策](adr/) 和 [GitHub Releases](https://github.com/MuZiJin701/wx-mini-video/releases)。
+快速上手见 [README.md](../README.md) 、[进阶操作与排错](usage.md) 和 [macOS 使用说明](macos-usage.md)。维护参考见 [领域术语](../GLOSSARY.md)、[架构决策](adr/) 和 [GitHub Releases](https://github.com/muzijin701/wx-mini-video/releases)。
 
 ## 架构与目录
 
@@ -59,21 +59,7 @@
 
 ## 排障
 
-| 现象 | 处理 |
-| --- | --- |
-| 异常退出后网络不通 | 重开程序 → 等“代理运行中”→ `Ctrl+Q` 正常退出（或点页脚退出）；仍异常时在系统代理设置移除残留地址 |
-| 启动即发现但无目标 | 正常：发现不等于选定；选择列表项（可附业务域名提示）或输入 AppID 后按 `Enter`/点击确认 |
-| 输入后确认了错误目标或按 `r` 没反应 | 输入框内 `Enter` 确认文本，`Tab` 切到列表再 `↑/↓` 选列表项；输入框聚焦时 `r` 为文本，重试请用 `Ctrl+R` |
-| 证书安装失败 | 确认 UAC/系统授权；仍失败可手动导入 `<数据目录>/WxMiniVideoRoot.cer`，或启动代理后访问 `http://127.0.0.1:2023/cert` |
-| 没有候选或缺少音频 | 核对目标 AppID，切回 `1 全部` 或 `4 音频` 后在微信重放；`?` 项不计入目标候选 |
-| 来源未确认媒体较多 | H5/web-view 与部分 CDN 缺少 page-frame Referer，列表上限 500 条，可按 `c` 清空 |
-| 分类里找不到直播或 m3u8 | 直播仅在“全部/直播”，m3u8 在“分段媒体”；疑似直播确认为有限文件后会回退至“视频” |
-| 想录制 HLS/m3u8 直播 | 当前不支持 HLS 持续录制；无 `#EXT-X-ENDLIST` 的列表只抓取当前快照合并为 mp4 |
-| 直播一直不结束 | 正常：HTTP-FLV 无总长度；按 `x` 停止即可提交为 `.flv`，异常断流也会自动保存已录内容并提示 |
-| 确认退出或下载归档失败 | 保存失败会保留 `.part`/原成品并在提示中给出路径，不写入 `history.jsonl` |
-| 诊断嗅探 | 启动加 `--debug` 或设 `WX_MINI_VIDEO_DEBUG=1`，日志写 `<数据目录>/logs/sniffer.jsonl`（query/Referer/Cookie 脱敏） |
-| m3u8 预取或合并失败 | 预取失败多可调低 `download.segment_concurrency`；合并失败查看 `<数据目录>/logs/ffmpeg/<候选ID>.log` |
-| 中文显示缺失 | 使用 Windows Terminal 并选择支持中文的字体 |
+面向普通用户的配置说明与排障表格已迁移至[进阶操作与排错](usage.md#排障)。
 
 ## 开发验证与分发
 
