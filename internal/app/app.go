@@ -9,16 +9,18 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/certificate"
-	"github.com/MuZiJin701/wx-mini-video/internal/config"
-	"github.com/MuZiJin701/wx-mini-video/internal/interceptor"
-	"github.com/MuZiJin701/wx-mini-video/internal/logging"
-	"github.com/MuZiJin701/wx-mini-video/internal/minidownload"
-	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
-	"github.com/MuZiJin701/wx-mini-video/internal/system"
+	"github.com/muzijin701/wx-mini-video/internal/certificate"
+	"github.com/muzijin701/wx-mini-video/internal/config"
+	"github.com/muzijin701/wx-mini-video/internal/localproxy/controller"
+	"github.com/muzijin701/wx-mini-video/internal/logging"
+	"github.com/muzijin701/wx-mini-video/internal/minidownload"
+	"github.com/muzijin701/wx-mini-video/internal/miniprogram"
+	"github.com/muzijin701/wx-mini-video/internal/sniffer"
+	"github.com/muzijin701/wx-mini-video/internal/system"
 )
 
 type Runtime struct {
@@ -27,7 +29,7 @@ type Runtime struct {
 	Store            *miniprogram.Store
 	Downloader       *minidownload.Downloader
 	CertWarning      string
-	proxyServer      *interceptor.InterceptorServer
+	proxyServer      *controller.Server
 	cert             *certificate.CertFileAndKeyFile
 	appLogger        *slog.Logger
 	appLogWriter     *logging.RotatingWriter
@@ -82,7 +84,7 @@ func (r *Runtime) PreflightChecks() []string {
 	} else {
 		checks = append(checks, "自检通过: 下载目录可写")
 	}
-	addr := fmt.Sprintf("%s:%d", r.Settings.ProxyHostname, r.Settings.ProxyPort)
+	addr := r.ProxyAddr()
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		checks = append(checks, "自检失败: 代理端口不可用 "+addr+": "+err.Error())
@@ -151,12 +153,14 @@ func (r *Runtime) Start() error {
 	if err != nil {
 		return fmt.Errorf("导出公开根证书失败: %w", err)
 	}
-	interceptorCfg := interceptor.NewInterceptorSettings(r.Config, r.Settings, r.Store)
-	server := interceptor.NewInterceptorServer(interceptorCfg, r.cert)
-	r.proxyServer = server
-	plugin, snifferCloser := interceptor.CreateMiniProgramInterceptorPluginWithLogDir(r.Settings.Target, r.Store, r.Settings.DownloadDir, r.logsDir(), !r.Settings.HideUnattributed)
+	observer, snifferCloser := sniffer.CreateMiniProgramSnifferWithLogDir(r.Settings.Target, r.Store, r.Settings.DownloadDir, r.logsDir(), !r.Settings.HideUnattributed)
 	r.snifferLogCloser = snifferCloser
-	server.Interceptor.AddPostPlugin(plugin)
+	server := controller.NewServer(controller.Config{
+		Hostname: r.Settings.ProxyHostname, Port: r.Settings.ProxyPort,
+		SetSystemProxy: r.Settings.ProxySystem, SkipInstallRootCert: r.Settings.ProxySkipRootCert,
+		UpstreamProxy: r.Settings.ProxyUpstream,
+	}, r.cert, observer)
+	r.proxyServer = server
 	if err := server.Start(); err != nil {
 		if r.snifferLogCloser != nil {
 			_ = r.snifferLogCloser.Close()
@@ -265,7 +269,7 @@ func (r *Runtime) CheckNetwork() error {
 	if r.proxyServer == nil {
 		return nil
 	}
-	return r.proxyServer.Interceptor.CheckNetwork()
+	return r.proxyServer.CheckNetwork()
 }
 
 func (r *Runtime) Candidates() []miniprogram.Candidate {
@@ -435,7 +439,7 @@ func needsFFmpeg(candidate miniprogram.Candidate) bool {
 }
 
 func (r *Runtime) ProxyAddr() string {
-	return fmt.Sprintf("%s:%d", r.Settings.ProxyHostname, r.Settings.ProxyPort)
+	return net.JoinHostPort(strings.Trim(r.Settings.ProxyHostname, "[]"), strconv.Itoa(r.Settings.ProxyPort))
 }
 
 func (r *Runtime) exportRootCert() (string, error) {

@@ -8,7 +8,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/certificate"
+	"github.com/muzijin701/wx-mini-video/internal/certificate"
 )
 
 func TestSkipCertificateChecksAlsoSkipsLegacyRootLookup(t *testing.T) {

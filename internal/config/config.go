@@ -13,8 +13,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/certificate"
-	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
+	"github.com/muzijin701/wx-mini-video/internal/certificate"
+	"github.com/muzijin701/wx-mini-video/internal/miniprogram"
 )
 
 const (
@@ -99,11 +99,8 @@ type AppSettings struct {
 type Config struct {
 	DataDir    string
 	DataSource DataSource
-	Filename   string
 	FullPath   string
 	Existing   bool
-	Version    string
-	Mode       string
 
 	mu   sync.Mutex
 	file FileConfig
@@ -227,7 +224,7 @@ func dirWritable(dir string) bool {
 	return true
 }
 
-func New(ver, mode string) (*Config, error) {
+func New() (*Config, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, fmt.Errorf("定位程序路径失败: %w", err)
@@ -240,10 +237,15 @@ func New(ver, mode string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	return NewInDataDir(loc.Root, loc.Source, ver, mode), nil
+	return newInDataDir(loc.Root, loc.Source), nil
 }
 
-func NewInDataDir(dataDir string, source DataSource, ver, mode string) *Config {
+// NewInDataDir retains the constructor arguments used by existing callers.
+func NewInDataDir(dataDir string, source DataSource, _, _ string) *Config {
+	return newInDataDir(dataDir, source)
+}
+
+func newInDataDir(dataDir string, source DataSource) *Config {
 	clean := filepath.Clean(dataDir)
 	if abs, err := filepath.Abs(clean); err == nil {
 		clean = abs
@@ -256,11 +258,8 @@ func NewInDataDir(dataDir string, source DataSource, ver, mode string) *Config {
 	return &Config{
 		DataDir:    clean,
 		DataSource: source,
-		Filename:   ConfigFileName,
 		FullPath:   fullPath,
 		Existing:   existing,
-		Version:    ver,
-		Mode:       mode,
 		file:       DefaultFileConfig(),
 	}
 }
@@ -273,7 +272,6 @@ func (c *Config) LoadOrCreate() error {
 		if c.DataDir == "" {
 			return fmt.Errorf("数据目录为空")
 		}
-		c.Filename = ConfigFileName
 		c.FullPath = filepath.Join(c.DataDir, ConfigFileName)
 	}
 
@@ -317,7 +315,6 @@ func (c *Config) UpdateAppearance(mode string) error {
 		if c.DataDir == "" {
 			return fmt.Errorf("数据目录为空")
 		}
-		c.Filename = ConfigFileName
 		c.FullPath = filepath.Join(c.DataDir, ConfigFileName)
 	}
 	fc := c.effectiveFileLocked()
@@ -430,15 +427,6 @@ func (c *Config) LoadCertFiles() (*certificate.CertFileAndKeyFile, string, error
 		return cert, "", err
 	}
 	return certificate.LoadOrCreateWithWarning(c.CertDir())
-}
-
-func (c *Config) GetDebugInfo() map[string]string {
-	return map[string]string{
-		"data_dir":      c.DataDir,
-		"data_source":   string(c.DataSource),
-		"config_path":   c.FullPath,
-		"config_exists": fmt.Sprintf("%v", c.Existing),
-	}
 }
 
 func resolveDownloadDir(value, dataDir string) string {

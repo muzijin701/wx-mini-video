@@ -5,15 +5,14 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/app"
-	"github.com/MuZiJin701/wx-mini-video/internal/config"
-	"github.com/MuZiJin701/wx-mini-video/internal/tui"
-	"github.com/MuZiJin701/wx-mini-video/internal/certificate"
-	"github.com/MuZiJin701/wx-mini-video/internal/system"
+	"github.com/muzijin701/wx-mini-video/internal/app"
+	"github.com/muzijin701/wx-mini-video/internal/certificate"
+	"github.com/muzijin701/wx-mini-video/internal/config"
+	"github.com/muzijin701/wx-mini-video/internal/system"
+	"github.com/muzijin701/wx-mini-video/internal/tui"
 )
 
 var AppVer = "v0.3.1"
-var Mode = "debug"
 
 func main() {
 	if handled, err := certificate.RunHelper(os.Args[1:]); handled {
@@ -33,10 +32,10 @@ func main() {
 		return
 	}
 	if wantsDebug(os.Args[1:]) {
-		// 参数在 UAC/终端重启时会被转发；显式设置环境变量供嗅探插件读取。
+		// Windows Terminal 转发启动参数，嗅探器通过环境变量启用诊断日志。
 		_ = os.Setenv("WX_MINI_VIDEO_DEBUG", "1")
 	}
-	cfg, err := config.New(AppVer, Mode)
+	cfg, err := config.New()
 	if err != nil {
 		system.ShowStartupError(fmt.Errorf("初始化数据目录失败: %w", err))
 		os.Exit(1)
@@ -57,8 +56,6 @@ func main() {
 	}
 }
 
-// wantsDebug 识别 --debug / -debug；该参数会随 UAC 与 Terminal 重启转发，
-// 避免依赖环境变量在提权后的继承行为。
 func wantsDebug(args []string) bool {
 	for _, arg := range args {
 		switch arg {

@@ -5,7 +5,6 @@ import (
 	"crypto/sha1"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -13,104 +12,117 @@ import (
 	"time"
 )
 
+const LegacyRootThumbprint = "D70CD039051F77C30673B8209FC15EFA650ED52C"
+
 type CertFileAndKeyFile struct {
 	Name       string
 	Cert       []byte
 	PrivateKey []byte
 }
 
-const LegacyRootThumbprint = "D70CD039051F77C30673B8209FC15EFA650ED52C"
-
-var fetchCertificatesForCheck = fetchCertificates
-
-func Parse(certPEM, keyPEM []byte) (*CertFileAndKeyFile, error) {
-	pair, err := tls.X509KeyPair(certPEM, keyPEM)
-	if err != nil {
-		return nil, fmt.Errorf("证书与私钥无效或不匹配: %w", err)
-	}
-	root, err := x509.ParseCertificate(pair.Certificate[0])
-	if err != nil {
-		return nil, err
-	}
-	if !root.IsCA || !root.BasicConstraintsValid || root.KeyUsage&x509.KeyUsageCertSign == 0 {
-		return nil, fmt.Errorf("证书不具备 CA 签发能力")
-	}
-	if time.Now().Before(root.NotBefore) || time.Now().After(root.NotAfter) {
-		return nil, fmt.Errorf("根证书尚未生效或已经过期")
-	}
-	key, ok := pair.PrivateKey.(*rsa.PrivateKey)
-	if !ok {
-		return nil, fmt.Errorf("Echo 代理需要 RSA 根证书私钥")
-	}
-	var publicPEM []byte
-	for _, der := range pair.Certificate {
-		publicPEM = append(publicPEM, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
-	}
-	return &CertFileAndKeyFile{Name: root.Subject.CommonName, Cert: publicPEM, PrivateKey: pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})}, nil
-}
-
-func Thumbprint(certPEM []byte) (string, error) {
-	block, _ := pem.Decode(certPEM)
-	if block == nil || block.Type != "CERTIFICATE" {
-		return "", fmt.Errorf("根证书不是有效的 PEM 证书")
-	}
-	if _, err := x509.ParseCertificate(block.Bytes); err != nil {
-		return "", err
-	}
-	sum := sha1.Sum(block.Bytes)
-	return strings.ToUpper(hex.EncodeToString(sum[:])), nil
-}
-
 type CertificateSubject struct {
-	// label
 	CN string
-	// cenc
 	OU string
-	// hpky
-	O string
-	// hpky
-	L string
-	// subj
-	S string
-	// cenc
-	C string
+	O  string
+	L  string
+	S  string
+	C  string
 }
+
 type Certificate struct {
 	Thumbprint string
 	Subject    CertificateSubject
 }
 
-// 获取所有证书
+// Parse validates the signing pair and canonicalizes the certificate chain and key.
+func Parse(certPEM, keyPEM []byte) (*CertFileAndKeyFile, error) {
+	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		return nil, fmt.Errorf("证书与私钥无效或不匹配: %w", err)
+	}
+	root := pair.Leaf
+	if root == nil {
+		// Go leaves Leaf unset when GODEBUG=x509keypairleaf=0.
+		root, err = x509.ParseCertificate(pair.Certificate[0])
+		if err != nil {
+			return nil, err
+		}
+	}
+	if !root.BasicConstraintsValid || !root.IsCA || root.KeyUsage&x509.KeyUsageCertSign == 0 {
+		return nil, errors.New("证书不具备 CA 签发能力")
+	}
+	now := time.Now()
+	if now.Before(root.NotBefore) || now.After(root.NotAfter) {
+		return nil, errors.New("根证书尚未生效或已经过期")
+	}
+	privateKey, ok := pair.PrivateKey.(*rsa.PrivateKey)
+	if !ok {
+		return nil, errors.New("根证书需要 RSA 私钥")
+	}
+
+	var chain []byte
+	for _, der := range pair.Certificate {
+		chain = append(chain, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
+	}
+	return &CertFileAndKeyFile{
+		Name: root.Subject.CommonName,
+		Cert: chain,
+		PrivateKey: pem.EncodeToMemory(&pem.Block{
+			Type:  "RSA PRIVATE KEY",
+			Bytes: x509.MarshalPKCS1PrivateKey(privateKey),
+		}),
+	}, nil
+}
+
+func Thumbprint(certPEM []byte) (string, error) {
+	block, _ := pem.Decode(certPEM)
+	if block == nil || block.Type != "CERTIFICATE" {
+		return "", errors.New("根证书不是有效的 PEM 证书")
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return "", err
+	}
+	return derThumbprint(cert.Raw), nil
+}
+
+func derThumbprint(der []byte) string {
+	return fmt.Sprintf("%X", sha1.Sum(der))
+}
+
+var fetchCertificatesForCheck = fetchCertificates
+
 func FetchCertificates() ([]Certificate, error) {
 	return fetchCertificates()
 }
 
 func CheckHasCertificate(thumbprint string) (bool, error) {
-	certificates, err := fetchCertificatesForCheck()
+	roots, err := fetchCertificatesForCheck()
 	if err != nil {
 		return false, err
 	}
-	for _, cert := range certificates {
-		if strings.EqualFold(strings.ReplaceAll(cert.Thumbprint, " ", ""), thumbprint) {
+	for _, root := range roots {
+		stored := strings.ReplaceAll(root.Thumbprint, " ", "")
+		if strings.EqualFold(stored, thumbprint) {
 			return true, nil
 		}
 	}
 	return false, nil
 }
 
-// 安装指定证书
-func InstallCertificate(cert_data []byte) error {
-	return installCertificate(cert_data)
+func InstallCertificate(publicPEM []byte) error {
+	return installCertificate(publicPEM)
 }
 
 func RemoveLegacyRoot() error {
-	cleanupErr := uninstallCertificate(LegacyRootThumbprint)
-	found, err := CheckHasCertificate(LegacyRootThumbprint)
-	if err != nil {
-		return errors.Join(cleanupErr, err)
+	removal := uninstallCertificate(LegacyRootThumbprint)
+	present, check := CheckHasCertificate(LegacyRootThumbprint)
+	switch {
+	case check != nil:
+		return errors.Join(removal, check)
+	case present:
+		return errors.Join(removal, errors.New("旧共享根证书删除后仍在信任库中"))
+	default:
+		return nil
 	}
-	if found {
-		return errors.Join(cleanupErr, fmt.Errorf("旧共享根证书删除后仍在信任库中"))
-	}
-	return nil
 }

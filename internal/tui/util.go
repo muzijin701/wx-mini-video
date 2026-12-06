@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
+	"github.com/muzijin701/wx-mini-video/internal/miniprogram"
 )
 
 var categories = []category{categoryAll, categoryImage, categoryVideo, categoryAudio, categoryLive, categorySegments}

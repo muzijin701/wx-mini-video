@@ -10,30 +10,24 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/app"
-	"github.com/MuZiJin701/wx-mini-video/internal/config"
-	"github.com/MuZiJin701/wx-mini-video/internal/interceptor"
-	"github.com/MuZiJin701/wx-mini-video/internal/interceptor/proxy"
-	"github.com/MuZiJin701/wx-mini-video/internal/minidownload"
-	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
-	"github.com/MuZiJin701/wx-mini-video/internal/tui/ui"
+	"github.com/muzijin701/wx-mini-video/internal/app"
+	"github.com/muzijin701/wx-mini-video/internal/config"
+	"github.com/muzijin701/wx-mini-video/internal/localproxy"
+	"github.com/muzijin701/wx-mini-video/internal/minidownload"
+	"github.com/muzijin701/wx-mini-video/internal/miniprogram"
+	"github.com/muzijin701/wx-mini-video/internal/sniffer"
+	"github.com/muzijin701/wx-mini-video/internal/tui/ui"
 )
 
-type targetProxyContext struct{ appID string }
-
-func (c *targetProxyContext) Req() *proxy.ContextReq {
-	return &proxy.ContextReq{
-		URL:    &proxy.ContextURL{String: "https://cdn.example.com/video.mp4"},
-		Header: http.Header{"Referer": {"https://servicewechat.com/" + c.appID + "/1/page-frame.html"}},
+func targetMediaObservation(appID string) localproxy.Observation {
+	return localproxy.Observation{
+		Request: localproxy.Request{
+			URL:    "https://cdn.example.com/video.mp4",
+			Header: http.Header{"Referer": {"https://servicewechat.com/" + appID + "/1/page-frame.html"}},
+		},
+		Response: localproxy.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"video/mp4"}}},
 	}
 }
-func (c *targetProxyContext) Res() *proxy.ContextRes              { return nil }
-func (c *targetProxyContext) Mock(int, map[string]string, string) {}
-func (c *targetProxyContext) GetResponseHeader(string) string     { return "video/mp4" }
-func (c *targetProxyContext) SetResponseHeader(string, string)    {}
-func (c *targetProxyContext) SetResponseBody(string)              {}
-func (c *targetProxyContext) GetResponseBody() ([]byte, error)    { return nil, nil }
-func (c *targetProxyContext) SetStatusCode(int)                   {}
 
 func targetRuntime(t *testing.T) *app.Runtime {
 	t.Helper()
@@ -376,7 +370,7 @@ func TestStartupAutoStartsProxyAndShowsDiscoveryArea(t *testing.T) {
 
 func TestManualTargetTrimsAppIDAndCollapses(t *testing.T) {
 	runtime := targetRuntime(t)
-	plugin := interceptor.CreateMiniProgramInterceptorPlugin(miniprogram.Target{}, runtime.Store, runtime.Settings.DownloadDir)
+	observer := sniffer.CreateMiniProgramSniffer(miniprogram.Target{}, runtime.Store, runtime.Settings.DownloadDir)
 	m := testModelWith(t, runtime)
 	m.started = true
 	m, _ = typeText(m, "  wx123  ")
@@ -402,8 +396,8 @@ func TestManualTargetTrimsAppIDAndCollapses(t *testing.T) {
 	if strings.Contains(view, "名称") {
 		t.Fatal("name feature should be removed from the UI")
 	}
-	plugin.OnResponse(&targetProxyContext{appID: "wx456"})
-	plugin.OnResponse(&targetProxyContext{appID: "wx123"})
+	observer(targetMediaObservation("wx456"))
+	observer(targetMediaObservation("wx123"))
 	if got := runtime.Candidates(); len(got) != 1 || got[0].AppID != "wx123" {
 		t.Fatalf("manual AppID was not used for filtering: %#v", got)
 	}

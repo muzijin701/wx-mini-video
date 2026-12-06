@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
+	"github.com/muzijin701/wx-mini-video/internal/miniprogram"
 )
 
 func TestDirectDownloadNeverMixesSameNamedResources(t *testing.T) {

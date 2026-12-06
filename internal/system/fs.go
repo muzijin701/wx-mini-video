@@ -6,18 +6,24 @@ import (
 	"runtime"
 )
 
-// Open opens the file or directory using the default application
+// Open hands a path or URL to the desktop and returns once the launcher starts.
 func Open(path string) error {
-	var cmd *exec.Cmd
+	var launcher string
 	switch runtime.GOOS {
 	case "windows":
-		cmd = exec.Command("explorer", path)
+		launcher = "explorer"
 	case "darwin":
-		cmd = exec.Command("open", path)
+		launcher = "open"
 	case "linux":
-		cmd = exec.Command("xdg-open", path)
+		launcher = "xdg-open"
 	default:
 		return fmt.Errorf("unsupported operating system: %s", runtime.GOOS)
 	}
-	return cmd.Start()
+
+	command := exec.Command(launcher, path)
+	if err := command.Start(); err != nil {
+		return err
+	}
+	go func() { _ = command.Wait() }()
+	return nil
 }

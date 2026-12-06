@@ -7,11 +7,11 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/app"
-	"github.com/MuZiJin701/wx-mini-video/internal/minidownload"
-	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
-	"github.com/MuZiJin701/wx-mini-video/internal/tui/ui"
-	"github.com/MuZiJin701/wx-mini-video/internal/system"
+	"github.com/muzijin701/wx-mini-video/internal/app"
+	"github.com/muzijin701/wx-mini-video/internal/minidownload"
+	"github.com/muzijin701/wx-mini-video/internal/miniprogram"
+	"github.com/muzijin701/wx-mini-video/internal/system"
+	"github.com/muzijin701/wx-mini-video/internal/tui/ui"
 )
 
 // state.go 汇总目标选择、候选刷新、媒体动作与外观下拉，供键盘与鼠标路径共用。
@@ -405,7 +405,7 @@ func (m model) openDirectory() tea.Cmd {
 
 func (m model) openRepository() tea.Cmd {
 	return func() tea.Msg {
-		if err := openExternalURL("https://github.com/MuZiJin701/wx-mini-video"); err != nil {
+		if err := openExternalURL("https://github.com/muzijin701/wx-mini-video"); err != nil {
 			return logMsg("打开浏览器失败: " + err.Error())
 		}
 		return logMsg("已在浏览器打开项目仓库")

@@ -4,7 +4,7 @@
 
 ## 架构与目录
 
-单二进制 Go TUI（Bubble Tea + Echo 代理适配），Windows 优先并支持 macOS 未签名测试版。
+单二进制 Go TUI（Bubble Tea + 自研标准库本地代理），Windows 优先并支持 macOS 未签名测试版。
 
 | 路径 | 职责 |
 | --- | --- |
@@ -16,10 +16,10 @@
 | `internal/tui/` | 单主界面（目标选择区 / 目标条 / 分类 / 1 行扁平操作按钮栏 / 表格）、外观下拉与鼠标命中 |
 | `internal/tui/ui/` | 外观模式解析（`config.json`）、系统明暗、紫调扁平色板、断点与显示宽度 |
 | `internal/tui/logo/` | Sixel/Kitty 能力探测与编码、Sixel 覆写清区、512×512 双主题个人紫色狸花猫圆角外框全身图标（失败降级纯文字） |
-| `internal/interceptor/` | 来源过滤、业务域名统计、媒体与 HTTP-FLV 直播识别、`Content-Disposition`/H5 标题提取、播放列表缓存 |
+| `internal/localproxy/`、`internal/localproxy/controller/` | HTTP/HTTPS 流式转发、叶证书签发、WebSocket 透传与系统代理生命周期 |
+| `internal/sniffer/` | 来源过滤、业务域名统计、媒体与 HTTP-FLV 直播识别、`Content-Disposition`/H5 标题提取、播放列表缓存 |
 | `internal/miniprogram/` | 目标、已发现列表（附业务域名提示）、候选存储、扩展 JSON 标题提取、六分类与资源类型目录 |
 | `internal/minidownload/` | 直链/分段媒体/HTTP-FLV 直播录制、带真实标题的文件命名、按最终类型归档与晚修正 |
-| `third_party/echo/` | 本地 patch 的 Echo 代理库（MITM listener 回收） |
 | `scripts/windows/` | `build.bat`、Windows ffmpeg 获取、包校验与 `.syso` 图标资源生成（`genicon/`） |
 | `scripts/macos/` | macOS 通用包构建、`Info.plist`、权限、`sign-macos.sh` 与 `verify-macos.py` |
 | `scripts/ffmpeg/` | 固定源码自建 LGPLv3 ffmpeg 脚本、样片验证、`release-ffmpeg-baseline.json` 与 `verify-release-sources.py` |
@@ -29,6 +29,7 @@
 
 - 程序与数据分开存放。程序旁 `data/` 存在时锁定便携模式，要求可写的普通目录，拒绝符号链接和 Windows 重解析点。仅在 `data/` 不存在时检查 `~/.wx-mini-video`。 [ADR 0015](adr/0015-two-dir-layout-config-json-and-bounded-logs.md) · [ADR 0018](adr/0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.md)
 - **启动与权限**：Windows 命令行启动一律复用当前终端并继承窗口尺寸，仅双击 `.exe` 落入独占传统 `conhost.exe` 时才转交 Windows Terminal（[ADR 0016](adr/0016-windows-terminal-reuse.md)）；主程序以当前用户运行并写入 `HKCU` 代理，仅证书操作触发 UAC（[ADR 0009](adr/0009-user-scoped-windows-runtime.md)）；macOS 通过系统授权管理活动网络服务代理并将证书写入当前用户钥匙串（[ADR 0006](adr/0006-macos-portable-distribution.md)）。
+- **本地代理**：媒体流直接转发，按需旁路采集指定响应体，每份最多 4 MiB。证书签发、连接关闭与许可切换见 [ADR 0020](adr/0020-native-local-proxy-and-clean-room-mit.md)。
 - **发现与严格归属**：启动即自动代理并持续发现（`target.app_id` 仅预填输入框），只有能从 `servicewechat.com/<AppID>/<版本>/page-frame.html` 解析出匹配 AppID 的资源才是目标候选，其余媒体按 `?` 归入来源未确认（[ADR 0008](adr/0008-target-attribution.md)）。
 - **UI、分类与标题命名**：固定 `1 全部 / 2 图片 / 3 视频 / 4 音频 / 5 直播 / 6 分段媒体` 六页签，HTTP-FLV 持续录制可随时按 `x` 停止或断流提交为 `.flv`（不支持 HLS 直播录制，见 [ADR 0013](adr/0013-live-stream-recording.md)）；下载目录仅保存媒体成品与分段临时文件，按 `<下载目录>/<目标 AppID>/{图片,视频,音频,直播,分段媒体,其他}` 隔离，优先使用真实资源标题命名，完整策略见 [ADR 0011](adr/0011-single-main-surface-ui.md)、[ADR 0012](adr/0012-per-appid-download-layout.md)、[ADR 0014](adr/0014-purple-flat-ui-and-readable-names.md)。
 

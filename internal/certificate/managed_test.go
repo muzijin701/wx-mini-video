@@ -4,16 +4,17 @@ import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
-	echoCert "github.com/ltaoo/echo/cert"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/muzijin701/wx-mini-video/internal/localproxy"
 )
 
-func TestReloadedManagedRootWorksWithEchoTLS(t *testing.T) {
+func TestReloadedManagedRootWorksWithLocalProxyTLS(t *testing.T) {
 	dir := t.TempDir()
 	if _, err := LoadOrCreate(dir); err != nil {
 		t.Fatal(err)
@@ -22,16 +23,12 @@ func TestReloadedManagedRootWorksWithEchoTLS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parsed, key, err := echoCert.LoadRootCA(root.Cert, root.PrivateKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	manager, err := echoCert.NewManager(parsed, key)
+	manager, err := localproxy.NewLeafCertificates(root.Cert, root.PrivateKey)
 	if err != nil {
 		t.Fatal(err)
 	}
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("signed by independent root")) }))
-	server.TLS = &tls.Config{GetCertificate: manager.GetCertificateFunc()}
+	server.TLS = &tls.Config{GetCertificate: manager.GetCertificate("media.example.com")}
 	server.StartTLS()
 	defer server.Close()
 	pool := x509.NewCertPool()
@@ -43,7 +40,7 @@ func TestReloadedManagedRootWorksWithEchoTLS(t *testing.T) {
 	client := &http.Client{Transport: transport}
 	response, err := client.Get(server.URL)
 	if err != nil {
-		t.Fatalf("Echo TLS handshake with independent root failed: %v", err)
+		t.Fatalf("Local proxy TLS handshake with independent root failed: %v", err)
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(response.Body)

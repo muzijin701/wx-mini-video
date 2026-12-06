@@ -13,11 +13,11 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/app"
-	"github.com/MuZiJin701/wx-mini-video/internal/minidownload"
-	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
-	"github.com/MuZiJin701/wx-mini-video/internal/tui/logo"
-	"github.com/MuZiJin701/wx-mini-video/internal/tui/ui"
+	"github.com/muzijin701/wx-mini-video/internal/app"
+	"github.com/muzijin701/wx-mini-video/internal/minidownload"
+	"github.com/muzijin701/wx-mini-video/internal/miniprogram"
+	"github.com/muzijin701/wx-mini-video/internal/tui/logo"
+	"github.com/muzijin701/wx-mini-video/internal/tui/ui"
 )
 
 type startMsg struct {

@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/minidownload"
+	"github.com/muzijin701/wx-mini-video/internal/minidownload"
 )
 
 const (
@@ -69,7 +69,7 @@ func build() error {
 	var slices [][]byte
 	for _, arch := range []string{"amd64", "arm64"} {
 		path := filepath.Join(work, "wx-mini-video-darwin-"+arch)
-		cmd := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w -X main.Mode=release", "-o", path, ".")
+		cmd := exec.Command("go", "build", "-trimpath", "-ldflags=-s -w", "-o", path, ".")
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOOS=darwin", "GOARCH="+arch)
 		cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 		if err := cmd.Run(); err != nil {

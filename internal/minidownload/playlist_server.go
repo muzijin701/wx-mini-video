@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
+	"github.com/muzijin701/wx-mini-video/internal/miniprogram"
 )
 
 // 将已捕获的播放列表交给 ffmpeg，同时由 Go 按请求来源限定分片和子播放列表的鉴权头。

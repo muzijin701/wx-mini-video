@@ -6,8 +6,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/tui/ui"
-	"github.com/MuZiJin701/wx-mini-video/internal/certificate"
+	"github.com/muzijin701/wx-mini-video/internal/certificate"
+	"github.com/muzijin701/wx-mini-video/internal/tui/ui"
 )
 
 // render_target.go 负责统一目标选择区（输入 + 发现列表）与目标条。

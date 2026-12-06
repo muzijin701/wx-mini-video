@@ -21,8 +21,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/logging"
-	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
+	"github.com/muzijin701/wx-mini-video/internal/logging"
+	"github.com/muzijin701/wx-mini-video/internal/miniprogram"
 )
 
 // ErrRecordingStopped 表示用户停止直播录制；已录内容已保存为最终文件。

@@ -1,5 +1,3 @@
-//go:build windows
-
 package system
 
 import (
@@ -12,257 +10,170 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-const internetSettingsKeyPath = `Software\Microsoft\Windows\CurrentVersion\Internet Settings`
+const (
+	internetSettingsKeyPath = `Software\Microsoft\Windows\CurrentVersion\Internet Settings`
+	proxyEnableValue        = "ProxyEnable"
+	proxyServerValue        = "ProxyServer"
+)
 
-// proxyRegistryState 是从注册表读到的原始系统代理状态。
-// 用 *Set 标志区分“值不存在”与“值为空/零”，缺失值不应被当成读取失败。
-type proxyRegistryState struct {
-	enableSet bool
-	enable    uint64
-	serverSet bool
-	server    string
-}
+var setInternetOption = windows.NewLazySystemDLL("wininet.dll").NewProc("InternetSetOptionW")
 
-func enable_proxy(args ProxySettings) error {
-	args = merge_default_settings(args)
-	key, err := openInternetSettingsKeyForWrite()
-	if err != nil {
-		return err
-	}
-	defer key.Close()
-	if err := key.SetDWordValue("ProxyEnable", 1); err != nil {
-		return fmt.Errorf("设置系统代理开关失败: %w", err)
-	}
-	if err := key.SetStringValue("ProxyServer", fmt.Sprintf("%v:%v", args.Hostname, args.Port)); err != nil {
-		return fmt.Errorf("设置系统代理地址失败: %w", err)
-	}
-	notify_proxy_changed()
-	return nil
-}
-
-func disable_proxy(args ProxySettings) error {
-	if err := set_proxy_enable(false); err != nil {
-		return fmt.Errorf("设置系统代理开关失败: %w", err)
-	}
-	notify_proxy_changed()
-	return nil
-}
-
-func capture_proxy_snapshot() (*ProxySnapshot, error) {
+func CaptureProxySnapshot() (*ProxySnapshot, error) {
 	return captureProxySnapshotAt(internetSettingsKeyPath)
 }
 
 func captureProxySnapshotAt(path string) (*ProxySnapshot, error) {
-	state, err := readProxyRegistryStateAt(path)
+	key, err := registry.OpenKey(registry.CURRENT_USER, path, registry.QUERY_VALUE)
+	if errors.Is(err, registry.ErrNotExist) {
+		return &ProxySnapshot{}, nil
+	}
 	if err != nil {
-		return nil, err
-	}
-	snapshot := &ProxySnapshot{}
-	if state.enableSet {
-		snapshot.Enabled = state.enable != 0
-	}
-	if state.serverSet && state.server != "" {
-		snapshot.HasServer = true
-		snapshot.Server = state.server
-	}
-	return snapshot, nil
-}
-
-func restore_proxy_snapshot(snapshot *ProxySnapshot) error {
-	return restoreProxySnapshotAt(internetSettingsKeyPath, snapshot)
-}
-
-func restoreProxySnapshotAt(path string, snapshot *ProxySnapshot) error {
-	if snapshot == nil {
-		if err := setProxyEnableAt(path, false); err != nil {
-			return fmt.Errorf("恢复系统代理开关失败: %w", err)
-		}
-		notify_proxy_changed()
-		return nil
-	}
-	key, err := openInternetSettingsKeyForWriteAt(path)
-	if err != nil {
-		return err
+		return nil, fmt.Errorf("读取系统代理注册表失败: %w", err)
 	}
 	defer key.Close()
-	enable := uint32(0)
-	if snapshot.Enabled {
-		enable = 1
+
+	enabled, _, err := key.GetIntegerValue(proxyEnableValue)
+	if err != nil && !errors.Is(err, registry.ErrNotExist) {
+		return nil, fmt.Errorf("读取系统代理开关失败: %w", err)
 	}
-	if err := key.SetDWordValue("ProxyEnable", enable); err != nil {
-		return fmt.Errorf("恢复系统代理开关失败: %w", err)
+	server, _, err := key.GetStringValue(proxyServerValue)
+	if err != nil && !errors.Is(err, registry.ErrNotExist) {
+		return nil, fmt.Errorf("读取系统代理地址失败: %w", err)
 	}
-	if snapshot.HasServer {
-		if err := key.SetStringValue("ProxyServer", snapshot.Server); err != nil {
-			return fmt.Errorf("恢复系统代理地址失败: %w", err)
-		}
-	} else if err := key.DeleteValue("ProxyServer"); err != nil && !errors.Is(err, registry.ErrNotExist) {
-		return fmt.Errorf("清理系统代理地址失败: %w", err)
+	return &ProxySnapshot{Enabled: enabled != 0, HasServer: server != "", Server: server}, nil
+}
+
+func EnableProxy(settings ProxySettings) error {
+	host, port := settings.Hostname, settings.Port
+	if host == "" {
+		host = "127.0.0.1"
 	}
-	notify_proxy_changed()
+	if port == "" {
+		port = "2023"
+	}
+	state := ProxySnapshot{Enabled: true, HasServer: true, Server: host + ":" + port}
+	if err := writeProxyAt(internetSettingsKeyPath, &state, "设置"); err != nil {
+		return err
+	}
+	refreshInternetSettings()
 	return nil
 }
 
-func notify_proxy_changed() {
-	wininet := windows.NewLazySystemDLL("wininet.dll")
-	internetSetOption := wininet.NewProc("InternetSetOptionW")
-	const (
-		internetOptionRefresh         = 37
-		internetOptionSettingsChanged = 39
-	)
-	_, _, _ = internetSetOption.Call(0, internetOptionSettingsChanged, 0, 0)
-	_, _, _ = internetSetOption.Call(0, internetOptionRefresh, 0, 0)
+func DisableProxy(_ ProxySettings) error {
+	if err := writeProxyAt(internetSettingsKeyPath, nil, "设置"); err != nil {
+		return err
+	}
+	refreshInternetSettings()
+	return nil
 }
 
-func fetch_cur_proxy(args ProxySettings) (*ProxySettings, error) {
-	return fetchCurrentProxyAt(internetSettingsKeyPath)
+func RestoreProxySnapshot(snapshot *ProxySnapshot) error {
+	if err := restoreProxySnapshotAt(internetSettingsKeyPath, snapshot); err != nil {
+		return err
+	}
+	refreshInternetSettings()
+	return nil
 }
 
-func fetchCurrentProxyAt(path string) (*ProxySettings, error) {
-	state, err := readProxyRegistryStateAt(path)
-	if err != nil {
-		return nil, err
-	}
-	if !state.enableSet || state.enable == 0 || !state.serverSet || state.server == "" {
-		return nil, nil
-	}
-	host, port, err := parse_proxy_server_value(state.server)
-	if err != nil {
-		return nil, err
-	}
-	if host == "" || port == "" {
-		return nil, nil
-	}
-	return &ProxySettings{
-		Hostname: host,
-		Port:     port,
-	}, nil
+func restoreProxySnapshotAt(path string, snapshot *ProxySnapshot) error {
+	return writeProxyAt(path, snapshot, "恢复")
 }
 
-func get_network_interfaces() (*HardwarePort, error) {
-	return nil, errors.New("not support")
-}
-
-// readProxyRegistryStateAt 读取指定注册表路径下的系统代理值。
-// 键或值不存在表示“从未配置代理”，返回空状态而不是错误；中文 Windows 的
-// reg.exe 错误文本编码不会再影响判断。
-func readProxyRegistryStateAt(path string) (proxyRegistryState, error) {
-	key, err := registry.OpenKey(registry.CURRENT_USER, path, registry.QUERY_VALUE)
-	if errors.Is(err, registry.ErrNotExist) {
-		return proxyRegistryState{}, nil
-	}
-	if err != nil {
-		return proxyRegistryState{}, fmt.Errorf("读取系统代理注册表失败: %w", err)
-	}
-	defer key.Close()
-
-	var state proxyRegistryState
-	value, _, err := key.GetIntegerValue("ProxyEnable")
-	switch {
-	case err == nil:
-		state.enableSet = true
-		state.enable = value
-	case errors.Is(err, registry.ErrNotExist):
-	default:
-		return proxyRegistryState{}, fmt.Errorf("读取系统代理开关失败: %w", err)
-	}
-	server, _, err := key.GetStringValue("ProxyServer")
-	switch {
-	case err == nil:
-		state.serverSet = true
-		state.server = server
-	case errors.Is(err, registry.ErrNotExist):
-	default:
-		return proxyRegistryState{}, fmt.Errorf("读取系统代理地址失败: %w", err)
-	}
-	return state, nil
-}
-
-func openInternetSettingsKeyForWrite() (registry.Key, error) {
-	return openInternetSettingsKeyForWriteAt(internetSettingsKeyPath)
-}
-
-func openInternetSettingsKeyForWriteAt(path string) (registry.Key, error) {
+func writeProxyAt(path string, snapshot *ProxySnapshot, action string) error {
 	key, err := registry.OpenKey(registry.CURRENT_USER, path, registry.SET_VALUE)
 	if errors.Is(err, registry.ErrNotExist) {
 		key, _, err = registry.CreateKey(registry.CURRENT_USER, path, registry.SET_VALUE)
 	}
 	if err != nil {
-		return 0, fmt.Errorf("打开系统代理注册表失败: %w", err)
-	}
-	return key, nil
-}
-
-func set_proxy_enable(enabled bool) error {
-	return setProxyEnableAt(internetSettingsKeyPath, enabled)
-}
-
-func setProxyEnableAt(path string, enabled bool) error {
-	key, err := openInternetSettingsKeyForWriteAt(path)
-	if err != nil {
-		return err
+		return fmt.Errorf("打开系统代理注册表失败: %w", err)
 	}
 	defer key.Close()
-	value := uint32(0)
-	if enabled {
-		value = 1
+
+	var enabled uint32
+	if snapshot != nil && snapshot.Enabled {
+		enabled = 1
 	}
-	if err := key.SetDWordValue("ProxyEnable", value); err != nil {
-		return fmt.Errorf("设置系统代理开关失败: %w", err)
+	if err := key.SetDWordValue(proxyEnableValue, enabled); err != nil {
+		return fmt.Errorf("%s系统代理开关失败: %w", action, err)
+	}
+	switch {
+	case snapshot == nil:
+		return nil
+	case snapshot.HasServer:
+		if err := key.SetStringValue(proxyServerValue, snapshot.Server); err != nil {
+			return fmt.Errorf("%s系统代理地址失败: %w", action, err)
+		}
+	default:
+		if err := key.DeleteValue(proxyServerValue); err != nil && !errors.Is(err, registry.ErrNotExist) {
+			return fmt.Errorf("清理系统代理地址失败: %w", err)
+		}
 	}
 	return nil
 }
 
-func parse_proxy_server_value(value string) (string, string, error) {
-	raw := strings.TrimSpace(value)
-	if raw == "" {
-		return "", "", nil
+func refreshInternetSettings() {
+	const (
+		settingsChanged = 39 // INTERNET_OPTION_SETTINGS_CHANGED
+		refresh         = 37 // INTERNET_OPTION_REFRESH
+	)
+	setInternetOption.Call(0, settingsChanged, 0, 0)
+	setInternetOption.Call(0, refresh, 0, 0)
+}
+
+func FetchCurProxy(_ ProxySettings) (*ProxySettings, error) {
+	return fetchCurrentProxyAt(internetSettingsKeyPath)
+}
+
+func fetchCurrentProxyAt(path string) (*ProxySettings, error) {
+	state, err := captureProxySnapshotAt(path)
+	if err != nil {
+		return nil, err
 	}
-	parts := strings.Split(raw, ";")
-	candidate := pick_proxy_candidate(parts, "http=")
-	if candidate == "" {
-		candidate = pick_proxy_candidate(parts, "https=")
+	if !state.Enabled || !state.HasServer {
+		return nil, nil
 	}
-	if candidate == "" {
-		for _, part := range parts {
-			part = strings.TrimSpace(part)
-			if idx := strings.Index(part, "="); idx >= 0 {
-				candidate = strings.TrimSpace(part[idx+1:])
+
+	address := selectProxyAddress(state.Server)
+	if address == "" {
+		return nil, nil
+	}
+	if strings.HasPrefix(address, "[") {
+		host, port, err := net.SplitHostPort(address)
+		if err != nil {
+			return nil, fmt.Errorf("解析系统代理地址失败: %w", err)
+		}
+		if host == "" || port == "" {
+			return nil, nil
+		}
+		return &ProxySettings{Hostname: host, Port: port}, nil
+	}
+	separator := strings.LastIndexByte(address, ':')
+	if separator < 1 || separator == len(address)-1 {
+		return nil, fmt.Errorf("解析系统代理地址失败: %s", address)
+	}
+	return &ProxySettings{Hostname: address[:separator], Port: address[separator+1:]}, nil
+}
+
+func selectProxyAddress(server string) string {
+	items := strings.Split(server, ";")
+	for _, scheme := range []string{"http", "https"} {
+		for _, item := range items {
+			name, address, ok := strings.Cut(strings.TrimSpace(item), "=")
+			if ok && strings.EqualFold(name, scheme) {
+				if address = strings.TrimSpace(address); address != "" {
+					return address
+				}
 				break
 			}
 		}
 	}
-	if candidate == "" {
-		candidate = raw
-	}
-	return split_host_port(candidate)
-}
-
-func pick_proxy_candidate(parts []string, prefix string) string {
-	for _, part := range parts {
-		part = strings.TrimSpace(part)
-		if strings.HasPrefix(strings.ToLower(part), prefix) {
-			return strings.TrimSpace(part[len(prefix):])
+	for _, item := range items {
+		if _, address, ok := strings.Cut(item, "="); ok {
+			if address = strings.TrimSpace(address); address != "" {
+				return address
+			}
+			break
 		}
 	}
-	return ""
-}
-
-func split_host_port(value string) (string, string, error) {
-	candidate := strings.TrimSpace(value)
-	if candidate == "" {
-		return "", "", nil
-	}
-	if strings.HasPrefix(candidate, "[") {
-		host, port, err := net.SplitHostPort(candidate)
-		if err != nil {
-			return "", "", fmt.Errorf("解析系统代理地址失败: %v", err)
-		}
-		return host, port, nil
-	}
-	idx := strings.LastIndex(candidate, ":")
-	if idx <= 0 || idx == len(candidate)-1 {
-		return "", "", fmt.Errorf("解析系统代理地址失败: %s", candidate)
-	}
-	return candidate[:idx], candidate[idx+1:], nil
+	return strings.TrimSpace(server)
 }

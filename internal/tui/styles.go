@@ -3,7 +3,7 @@ package tui
 import (
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/tui/ui"
+	"github.com/muzijin701/wx-mini-video/internal/tui/ui"
 )
 
 // styles 是按当前色板构建的一组 lipgloss 样式；外观切换时整体重建。

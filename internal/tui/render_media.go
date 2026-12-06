@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/minidownload"
-	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
-	"github.com/MuZiJin701/wx-mini-video/internal/tui/ui"
+	"github.com/muzijin701/wx-mini-video/internal/minidownload"
+	"github.com/muzijin701/wx-mini-video/internal/miniprogram"
+	"github.com/muzijin701/wx-mini-video/internal/tui/ui"
 )
 
 // render_media.go 负责媒体视图：目标条、分类页签、扁平操作按钮、候选表格、详情抽屉、

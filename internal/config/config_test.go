@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/certificate"
+	"github.com/muzijin701/wx-mini-video/internal/certificate"
 )
 
 func TestResolveDataDirPortableThenHome(t *testing.T) {

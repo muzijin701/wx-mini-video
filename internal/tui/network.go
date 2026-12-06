@@ -2,8 +2,8 @@ package tui
 
 import (
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/muzijin701/wx-mini-video/internal/app"
 	"time"
-	"github.com/MuZiJin701/wx-mini-video/internal/app"
 )
 
 type networkMsg struct {

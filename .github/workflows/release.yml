@@ -104,8 +104,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go vet ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go test -count=1 github.com/ltaoo/echo/...
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B -m unittest discover -s scripts/macos -p "test_*.py"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -B -m unittest discover -s scripts/ffmpeg -p "test_*.py"
@@ -170,7 +168,6 @@ jobs:
         run: |
           go test -count=1 -timeout=10m ./...
           go vet ./...
-          go test -count=1 github.com/ltaoo/echo/...
           python3 -B -m unittest discover -s scripts/macos -p "test_*.py"
           python3 -B -m unittest discover -s scripts/ffmpeg -p "test_*.py"
           python3 -B -m unittest discover -s scripts/release -p "test_*.py"

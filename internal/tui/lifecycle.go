@@ -6,8 +6,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/minidownload"
-	"github.com/MuZiJin701/wx-mini-video/internal/certificate"
+	"github.com/muzijin701/wx-mini-video/internal/certificate"
+	"github.com/muzijin701/wx-mini-video/internal/minidownload"
 )
 
 var legacyRootPresent = func() (bool, error) { return certificate.CheckHasCertificate(certificate.LegacyRootThumbprint) }

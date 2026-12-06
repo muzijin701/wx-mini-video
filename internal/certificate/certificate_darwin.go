@@ -1,8 +1,19 @@
 package certificate
 
-func fetchCertificates() ([]Certificate, error)     { return macFetchCertificates() }
-func installCertificate(data []byte) error          { return macInstallCertificate(data) }
-func uninstallCertificate(fingerprint string) error { return macUninstallCertificate(fingerprint) }
+// RunHelper reports whether the arguments belong to a certificate helper.
+// macOS handles authorization through the Keychain operations below.
+func RunHelper(_ []string) (bool, error) {
+	return false, nil
+}
 
-// RunHelper 仅用于 Windows 提权子进程；macOS 不通过该路径安装证书。
-func RunHelper(args []string) (bool, error) { return false, nil }
+func installCertificate(publicPEM []byte) error {
+	return macInstallCertificate(publicPEM)
+}
+
+func uninstallCertificate(thumbprint string) error {
+	return macUninstallCertificate(thumbprint)
+}
+
+func fetchCertificates() ([]Certificate, error) {
+	return macFetchCertificates()
+}

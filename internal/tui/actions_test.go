@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/tui/ui"
+	"github.com/muzijin701/wx-mini-video/internal/tui/ui"
 )
 
 func TestActionsAndFooterStayVisible(t *testing.T) {

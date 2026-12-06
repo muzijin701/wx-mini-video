@@ -1,27 +1,38 @@
 package system
 
-import "fmt"
+import "errors"
 
-func capture_proxy_snapshot() (*ProxySnapshot, error)      { return macCaptureProxy() }
-func restore_proxy_snapshot(snapshot *ProxySnapshot) error { return macRestoreProxy(snapshot) }
-func enable_proxy(args ProxySettings) error                { return macEnableProxy(args) }
-func disable_proxy(args ProxySettings) error {
-	if args.Device == "" {
-		return fmt.Errorf("未指定网络服务，未更改系统代理")
-	}
-	return RunMacAdmin([][]string{{"/usr/sbin/networksetup", "-setwebproxystate", args.Device, "off"}, {"/usr/sbin/networksetup", "-setsecurewebproxystate", args.Device, "off"}})
+func CaptureProxySnapshot() (*ProxySnapshot, error) {
+	return macCaptureProxy()
 }
-func fetch_cur_proxy(args ProxySettings) (*ProxySettings, error) {
-	snapshot, err := macCaptureProxy()
+
+func RestoreProxySnapshot(snapshot *ProxySnapshot) error {
+	return macRestoreProxy(snapshot)
+}
+
+func EnableProxy(settings ProxySettings) error {
+	return macEnableProxy(settings)
+}
+
+func DisableProxy(settings ProxySettings) error {
+	service := settings.Device
+	if service == "" {
+		return errors.New("未指定网络服务，未更改系统代理")
+	}
+	return RunMacAdmin([][]string{
+		{"/usr/sbin/networksetup", "-setwebproxystate", service, "off"},
+		{"/usr/sbin/networksetup", "-setsecurewebproxystate", service, "off"},
+	})
+}
+
+func FetchCurProxy(_ ProxySettings) (*ProxySettings, error) {
+	state, err := macCaptureProxy()
 	if err != nil {
 		return nil, err
 	}
-	if !snapshot.Mac.HTTP.Enabled {
+	service, http := state.Mac.Service, state.Mac.HTTP
+	if !http.Enabled {
 		return nil, nil
 	}
-	return &ProxySettings{Device: snapshot.Mac.Service, Hostname: snapshot.Mac.HTTP.Server, Port: snapshot.Mac.HTTP.Port}, nil
-}
-func get_network_interfaces() (*HardwarePort, error) {
-	iface, err := macActiveInterface()
-	return &HardwarePort{Interface: iface}, err
+	return &ProxySettings{Device: service, Hostname: http.Server, Port: http.Port}, nil
 }

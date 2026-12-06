@@ -4,9 +4,9 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"github.com/muzijin701/wx-mini-video/internal/system"
 	"os"
 	"strings"
-	"github.com/MuZiJin701/wx-mini-video/internal/system"
 )
 
 var macCertificateCommand = system.RunMacCommand

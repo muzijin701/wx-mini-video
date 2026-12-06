@@ -1,6 +1,6 @@
 # 第三方组件与许可声明
 
-本文件说明 `wx-mini-video` 发布包内第三方组件的来源、许可与获取对应源码的方式。项目自身代码的许可（MIT + Commons Clause，见 `LICENSE`）与本文件所列第三方许可分别标识；把第三方程序放进同一个压缩包不改变任何一方的许可，也不表示第三方授权适用于项目代码。
+本文件说明 `wx-mini-video` 发布包内第三方组件的来源、许可与获取对应源码的方式。项目自身代码采用 MIT License，第三方组件各自保留其许可。
 
 ## 随包 ffmpeg（Windows 与 macOS 完整包）
 
@@ -44,16 +44,16 @@
 
 ## GPLv3 对应源码说明
 
-FFmpeg 以 LGPLv3/GPLv3 授权发布。本项目按聚合方式分发项目程序（MIT + Commons Clause）与自建 ffmpeg（LGPLv3）；ffmpeg 由项目以独立进程、命令行参数调用。接收者可以通过上述同一 Release 的源码归档获取精确对应的 FFmpeg、OpenSSL 及构建材料，也可按 GPLv3 对 ffmpeg 二进制行使相应权利。该源码入口长期随该 Release 保留；不使用实物分发的书面要约替代网络分发要求。
+FFmpeg 以 LGPLv3/GPLv3 授权发布。本项目按聚合方式分发项目程序（MIT License）与自建 ffmpeg（LGPLv3）；ffmpeg 由项目以独立进程、命令行参数调用。接收者可以通过上述同一 Release 的源码归档获取精确对应的 FFmpeg、OpenSSL 及构建材料，也可按 GPLv3 对 ffmpeg 二进制行使相应权利。该源码入口长期随该 Release 保留；不使用实物分发的书面要约替代网络分发要求。
 
 ## 项目自身许可（独立标识）
 
-项目 `wx-mini-video`（Go 模块名 `github.com/MuZiJin701/wx-mini-video`）自身代码采用 **MIT License + Commons Clause**，完整文本见仓库根目录 `LICENSE`。Commons Clause 仅限制“出售”本项目软件，不改变 MIT 授予的其他权利，也不影响随包 ffmpeg 的 LGPLv3/GPLv3 授权。
+项目 `wx-mini-video`（Go 模块名 `github.com/muzijin701/wx-mini-video`）经独立洁净室重建，自 `v1.0.0` 起自身代码采用 **MIT License**，完整文本见仓库根目录 `LICENSE`。`v0.3.1` 及更早的历史发行版继续适用各自原有的 MIT + Commons Clause 许可与声明。
 
 ## 聚合分发说明
 
-发布包由两部分组成：(1) 项目程序 `wx-mini-video`（MIT + Commons Clause）；(2) 自建 ffmpeg（LGPLv3）。两部分不链接为单一作品，本包按**聚合（aggregation）**分发。因此：
+发布包由两部分组成：(1) 项目程序 `wx-mini-video`（MIT License）；(2) 自建 ffmpeg（LGPLv3）。两部分不链接为单一作品，本包按**聚合（aggregation）**分发。因此：
 
-- 项目代码继续按 MIT + Commons Clause 授权，不因包含 ffmpeg 而整体变为 LGPLv3/GPLv3。
+- 项目代码按 MIT License 授权。
 - ffmpeg 二进制继续按 LGPLv3/GPLv3 授权，接收者对其享有相应权利，包括获取对应源码。
 - 整体压缩包不改变任何组件的许可；再分发时必须同时保留本文件与 `ffmpeg/LICENSE.txt`，不得删除或替换其中的许可与来源信息。

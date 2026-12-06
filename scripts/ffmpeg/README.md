@@ -1,6 +1,6 @@
 # 从固定源码构建 ffmpeg
 
-本目录的构建、验证脚本和合成样本独立采用 [MIT](LICENSE) 授权，不附加项目主程序的 Commons Clause。FFmpeg 和 OpenSSL 源码保持各自许可，不适用本目录 MIT 许可。
+本目录的构建、验证脚本和合成样本独立采用 [MIT](LICENSE) 授权。随包 FFmpeg 构建采用 LGPLv3，OpenSSL 采用 Apache-2.0。
 
 当前是替换第三方预编译包之后的构建与验收入口。随包版本和受管下载兜底已切换/保留；Windows amd64 本地、macOS amd64/arm64 Actions 均完成构建并通过十二项实际合并验证，对应源码归档随 v0.1.9 Release 提供。决策见 [ADR 0010](../../docs/adr/0010-source-built-ffmpeg.md)。
 

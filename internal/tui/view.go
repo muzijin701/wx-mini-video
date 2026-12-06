@@ -3,7 +3,7 @@ package tui
 import (
 	"strings"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/tui/ui"
+	"github.com/muzijin701/wx-mini-video/internal/tui/ui"
 )
 
 // view.go 负责整体布局：品牌区、渐变色带、主区、底栏与覆盖层。
@@ -417,7 +417,7 @@ func (m model) renderFooter() []string {
 	top := m.screenHeight() - height
 	padX := metrics.BrandPadX
 
-	linkText := "GitHub · MuZiJin701/wx-mini-video ↗"
+	linkText := "GitHub · muzijin701/wx-mini-video ↗"
 	quitLabel := "退出 · Ctrl+Q"
 	quitWidth := buttonWidth(quitLabel, 14)
 

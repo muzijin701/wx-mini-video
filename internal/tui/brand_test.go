@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/tui/logo"
+	"github.com/muzijin701/wx-mini-video/internal/tui/logo"
 )
 
 func TestLogoRemainsVisibleInCompactWindows(t *testing.T) {

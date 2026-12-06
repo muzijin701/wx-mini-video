@@ -61,7 +61,7 @@ echo Building wx-mini-video Windows amd64...
 set CGO_ENABLED=0
 set GOOS=windows
 set GOARCH=amd64
-go build -trimpath -ldflags="-s -w -X main.Mode=release" -o "%DIST_DIR%\wx-mini-video.exe" "%ROOT_DIR%"
+go build -trimpath -ldflags="-s -w" -o "%DIST_DIR%\wx-mini-video.exe" "%ROOT_DIR%"
 set BUILD_ERR=%errorlevel%
 if not "%BUILD_ERR%"=="0" exit /b %BUILD_ERR%
 if not exist "%DIST_DIR%\data" mkdir "%DIST_DIR%\data"

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/config"
-	"github.com/MuZiJin701/wx-mini-video/internal/minidownload"
-	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
+	"github.com/muzijin701/wx-mini-video/internal/config"
+	"github.com/muzijin701/wx-mini-video/internal/minidownload"
+	"github.com/muzijin701/wx-mini-video/internal/miniprogram"
 )
 
 func TestConfiguredFFmpegPathKeepsExplicitConfig(t *testing.T) {

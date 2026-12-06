@@ -8,7 +8,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/tui/ui"
+	"github.com/muzijin701/wx-mini-video/internal/tui/ui"
 )
 
 // view_helpers.go 提供逐行拼装、1 行扁平按钮、输入框与覆盖层等共享渲染原语。

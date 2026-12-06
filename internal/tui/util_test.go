@@ -3,7 +3,7 @@ package tui
 import (
 	"testing"
 
-	"github.com/MuZiJin701/wx-mini-video/internal/miniprogram"
+	"github.com/muzijin701/wx-mini-video/internal/miniprogram"
 )
 
 func TestCandidateLabelTitlesLiveQualityAndFallbackSummary(t *testing.T) {

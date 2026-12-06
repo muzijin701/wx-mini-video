@@ -1,55 +1,47 @@
-//go:build windows
-
 package system
 
 import (
-	"bytes"
-	"fmt"
+	"math"
 	"os"
-	"os/exec"
 	"syscall"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
-func signals() []os.Signal {
+func Signals() []os.Signal {
 	return []os.Signal{os.Interrupt}
 }
 
-func set_sys_proc_attr_for_daemon() *syscall.SysProcAttr {
+func SetSysProcAttrForDaemon() *syscall.SysProcAttr {
 	return nil
 }
 
-func terminate_process(pid int) error {
-	p, err := os.FindProcess(pid)
+func TerminateProcess(pid int) error {
+	process, err := os.FindProcess(pid)
 	if err != nil {
 		return err
 	}
-	return p.Kill()
+	defer process.Release()
+	return process.Kill()
 }
 
-func is_process_running(pid int) bool {
-	if pid <= 0 {
+func IsProcessRunning(pid int) bool {
+	if pid <= 0 || uint64(pid) > math.MaxUint32 {
 		return false
 	}
-	cmd := exec.Command("tasklist", "/FI", fmt.Sprintf("PID eq %d", pid), "/FO", "CSV")
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	if err := cmd.Run(); err != nil {
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
+	if err != nil {
 		return false
 	}
-	// CSV output has header line and optionally a data line
-	// If only header exists, the process is not found
-	lines := bytes.Split(out.Bytes(), []byte("\n"))
-	for _, line := range lines {
-		trim := bytes.TrimSpace(line)
-		if len(trim) == 0 {
-			continue
+	defer windows.CloseHandle(snapshot)
+
+	var entry windows.ProcessEntry32
+	entry.Size = uint32(unsafe.Sizeof(entry))
+	for err := windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
+		if entry.ProcessID == uint32(pid) {
+			return true
 		}
-		// Skip header line starting with "Image Name"
-		if bytes.HasPrefix(trim, []byte("\"Image Name\"")) {
-			continue
-		}
-		// Any non-header non-empty line indicates a match
-		return true
 	}
 	return false
 }

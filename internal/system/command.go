@@ -2,7 +2,7 @@ package system
 
 import "os/exec"
 
-func RunCommand(cmd string, args ...string) error {
-	command := exec.Command(cmd, args...)
-	return command.Run()
+// RunCommand runs an executable synchronously with the supplied arguments.
+func RunCommand(name string, args ...string) error {
+	return exec.Command(name, args...).Run()
 }
