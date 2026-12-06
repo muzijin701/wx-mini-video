@@ -3,11 +3,11 @@ name: Release
 on:
   push:
     tags:
-      - 'v*'
+      - "v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: '已存在的发布标签（例如 v0.3.1）'
+        description: "Existing release tag (e.g. v1.0.0)"
         required: true
         type: string
 
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: "${{ github.workflow }}-${{ github.ref }}"
+  group: "${{ github.workflow }}-${{ inputs.tag || github.ref_name }}"
   cancel-in-progress: false
 
 env:

@@ -12,7 +12,7 @@ import (
 	"github.com/muzijin701/wx-mini-video/internal/tui"
 )
 
-var AppVer = "v0.3.1"
+var AppVer = "v1.0.0"
 
 func main() {
 	if handled, err := certificate.RunHelper(os.Args[1:]); handled {

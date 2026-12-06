@@ -2,18 +2,18 @@
 
 [English](CHANGELOG.en.md)
 
-## [Unreleased]
+## v1.0.0 (2026-12-06)
 
 ### 重大架构与许可变更
 
-- **自研本地代理与洁净室 MIT 重建**：移除本地 `third_party/echo/` 与 `github.com/ltaoo/echo` 依赖，改为纯 Go 标准库本地代理（`internal/localproxy/`）与独立媒体嗅探（`internal/sniffer/`）；Go 模块路径统一为 `github.com/muzijin701/wx-mini-video`。自下一主版本 `v1.0.0` 起项目自身代码采用 MIT License（`v0.3.1` 及更早历史版本仍沿用原有 MIT + Commons Clause 许可）。
+- **自研本地代理与洁净室 MIT 重建**：移除本地 `third_party/echo/` 与 `github.com/ltaoo/echo` 依赖，改为纯 Go 标准库本地代理（`internal/localproxy/`）与独立媒体嗅探（`internal/sniffer/`）；Go 模块路径统一为 `github.com/muzijin701/wx-mini-video`。自 `v1.0.0` 起项目自身代码采用 MIT License（`v0.3.1` 及更早历史版本仍沿用原有 MIT + Commons Clause 许可）。
 
 ### 工程、文档与发布改进
 
 - 新增 Windows + macOS 统一日常检查工作流 `ci.yml`，为全部 GitHub Actions 补齐 `concurrency` 防重跑与完整 SHA 固定。
 - 改为以根目录双语 `CHANGELOG.md` / `CHANGELOG.en.md` 为发布说明单一事实来源，`release.yml` 自动提取生成双语 Release Notes。
 - 加固一键安装脚本（`install.sh` / `install.ps1`），拒绝符号链接/重解析点目标目录并显式报告回滚失败。
-- 统一文档命名（`docs/user-guide.md`、`docs/architecture.md`）、相对链接、精确卸载命令与核心文档双语支持。
+- 统一文档命名（`docs/user-guide.md`、`docs/architecture.md`）、相对链接、精确卸载命令与核心及历史文档双语支持。
 
 ## v0.3.1 (2026-12-03)
 

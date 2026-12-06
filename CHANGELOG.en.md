@@ -2,7 +2,7 @@
 
 [简体中文](CHANGELOG.md)
 
-## [Unreleased]
+## v1.0.0 (2026-12-06)
 
 ### Architecture & Licensing
 
@@ -13,7 +13,7 @@
 - Added a unified Windows + macOS `ci.yml` workflow, added `concurrency` guards across all GitHub Actions workflows, and pinned all remaining Actions to full commit SHAs.
 - Adopted root bilingual `CHANGELOG.md` / `CHANGELOG.en.md` as the single source of truth for release notes, extracted automatically by `release.yml`.
 - Hardened `install.sh` and `install.ps1` to reject symlink/reparse-point install targets and report rollback failures explicitly.
-- Standardized user/architecture docs (`docs/user-guide.md`, `docs/architecture.md`), relative README links, exact uninstall commands, and bilingual core documentation.
+- Standardized user/architecture docs (`docs/user-guide.md`, `docs/architecture.md`), relative README links, exact uninstall commands, and bilingual repository documentation.
 
 ## v0.3.1 (2026-12-03)
 
