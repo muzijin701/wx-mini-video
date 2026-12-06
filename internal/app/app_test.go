@@ -1,11 +1,17 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/muzijin701/wx-mini-video/internal/config"
 	"github.com/muzijin701/wx-mini-video/internal/minidownload"
@@ -264,6 +270,84 @@ func TestRuntimeLogAppAndSaveAppearanceIsolateDownloadsDir(t *testing.T) {
 
 func TestRuntimeLiveResolutionToleratesMissingStore(t *testing.T) {
 	(&Runtime{}).setLiveResolved("candidate", true)
+}
+
+func TestTerminalDiagnosticsSummarizeUnexpectedHTTPData(t *testing.T) {
+	cfg := config.NewInDataDir(t.TempDir(), config.DataSourcePortable, "test", "debug")
+	runtime := NewRuntime(cfg)
+	t.Cleanup(func() { _ = runtime.Close() })
+
+	var terminal bytes.Buffer
+	original := log.Writer()
+	log.SetOutput(&terminal)
+	t.Cleanup(func() { log.SetOutput(original) })
+	restore := runtime.CaptureTerminalDiagnostics()
+
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		conn, out, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer conn.Close()
+		if _, err := out.WriteString("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nOK\xffprivate-payload"); err != nil {
+			t.Error(err)
+		}
+		if err := out.Flush(); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer origin.Close()
+	transport := &http.Transport{}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, Timeout: 3 * time.Second}
+	resp, err := client.Get(origin.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil || string(body) != "OK" {
+		t.Fatalf("body = %q, err = %v", body, err)
+	}
+
+	t.Cleanup(restore)
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		output, err := os.ReadFile(runtime.AppLogPath())
+		if bytes.Contains(output, []byte("Unexpected data on an idle HTTP connection")) {
+			if bytes.Contains(output, []byte("private-payload")) || terminal.Len() != 0 {
+				t.Fatal("HTTP response bytes reached the terminal or app.log")
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("HTTP summary was not written: %q, err = %v", output, err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	restore()
+	if log.Writer() != &terminal {
+		t.Fatal("closing terminal capture did not restore the standard logger")
+	}
+}
+
+func TestCaptureTerminalDiagnosticsToleratesNilRuntime(t *testing.T) {
+	var terminal bytes.Buffer
+	original := log.Writer()
+	log.SetOutput(&terminal)
+	t.Cleanup(func() { log.SetOutput(original) })
+
+	restore := (*Runtime)(nil).CaptureTerminalDiagnostics()
+	log.Print("suppressed diagnostic")
+	restore()
+
+	if terminal.Len() != 0 {
+		t.Fatalf("diagnostic leaked to terminal: %q", terminal.String())
+	}
+	if log.Writer() != &terminal {
+		t.Fatal("closing nil-runtime capture did not restore the standard logger")
+	}
 }
 
 func writeFFmpegFile(t *testing.T, path string) string {

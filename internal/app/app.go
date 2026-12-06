@@ -1,10 +1,12 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"log/slog"
 	"net"
 	"os"
@@ -214,6 +216,32 @@ func (r *Runtime) LogApp(message string) {
 		return
 	}
 	r.appLogger.Info(message)
+}
+
+// CaptureTerminalDiagnostics redirects the standard logger while the TUI owns the terminal.
+func (r *Runtime) CaptureTerminalDiagnostics() func() {
+	original := log.Writer()
+	var logger *slog.Logger
+	if r != nil {
+		logger = r.appLogger
+	}
+	log.SetOutput(terminalDiagnostics{logger: logger})
+	return func() { log.SetOutput(original) }
+}
+
+type terminalDiagnostics struct {
+	logger *slog.Logger
+}
+
+func (d terminalDiagnostics) Write(line []byte) (int, error) {
+	if d.logger != nil {
+		summary := "Go diagnostic"
+		if bytes.Contains(line, []byte("Unsolicited response received on idle HTTP channel")) {
+			summary = "Unexpected data on an idle HTTP connection"
+		}
+		d.logger.Warn(summary)
+	}
+	return len(line), nil
 }
 
 func (r *Runtime) AppLogPath() string {

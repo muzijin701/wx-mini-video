@@ -58,7 +58,7 @@ All global settings and appearance preferences live in `<data>/config.json` (`ve
 
 - **FFmpeg priority**: `download.ffmpeg` > bundled FFmpeg (`<program>\ffmpeg\ffmpeg.exe` or `<program>/ffmpeg/ffmpeg-amd64|arm64`) > managed download under `<data>/tools/` ([ADR 0007](adr/0007-bundled-ffmpeg.en.md), [ADR 0010](adr/0010-source-built-ffmpeg.en.md), [ADR 0015](adr/0015-two-dir-layout-config-json-and-bounded-logs.en.md)).
 - **Private root CA**: Stored at `<data>/certificates/root-ca.pem` (public cert exported to `<data>/WxMiniVideoRoot.cer`), checking for legacy shared fingerprint `D70CD039051F77C30673B8209FC15EFA650ED52C` ([ADR 0005](adr/0005-local-ca-lifecycle.en.md)). Permissions tighten to current-user ACL / `0600` when supported; **never share portable folders containing `data/certificates/`**.
-- **Bounded logs & history**: `logs/app.log` (rotates to `.prev` at 1 MiB), `logs/sniffer.jsonl` (only with `--debug` or `WX_MINI_VIDEO_DEBUG=1`, rotates at 2 MiB), `logs/ffmpeg/<candidate>.log` (keeps last 20), and append-only `<data>/history.jsonl`.
+- **Bounded logs & history**: `logs/app.log` (rotates to `.prev` at 1 MiB; while the TUI runs, Go standard logs are captured and only sanitized HTTP diagnostic summaries are written here), `logs/sniffer.jsonl` (only with `--debug` or `WX_MINI_VIDEO_DEBUG=1`, rotates at 2 MiB), `logs/ffmpeg/<candidate>.log` (keeps last 20), and append-only `<data>/history.jsonl`.
 
 ## Troubleshooting
 

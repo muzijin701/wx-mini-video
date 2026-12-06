@@ -58,7 +58,7 @@
 
 - **ffmpeg 优先级**：`download.ffmpeg` > 随包 ffmpeg（Windows `<程序目录>\ffmpeg\ffmpeg.exe`，macOS `<程序目录>/ffmpeg/ffmpeg-amd64|arm64`）> `<数据目录>/tools/` 受管下载兜底（[ADR 0007](adr/0007-bundled-ffmpeg.md)、[ADR 0010](adr/0010-source-built-ffmpeg.md)、[ADR 0015](adr/0015-two-dir-layout-config-json-and-bounded-logs.md)）。
 - **独立根证书**：便携模式与安装模式均保存在 `<数据目录>/certificates/root-ca.pem`（公开导出证书位于 `<数据目录>/WxMiniVideoRoot.cer`），启动前若发现旧共享证书指纹 `D70CD039051F77C30673B8209FC15EFA650ED52C` 会提示清理（[ADR 0005](adr/0005-local-ca-lifecycle.md)、[ADR 0015](adr/0015-two-dir-layout-config-json-and-bounded-logs.md)）。在支持权限控制的磁盘上会强制设置当前用户 ACL / `0600`；若便携目录位于不支持 ACL 的文件系统（如 FAT32/exFAT）会记录告警并继续运行，**切勿将包含 `data/certificates/` 的便携目录分享给他人**。
-- **三层有界日志与历史**：`logs/app.log`（超过 1 MiB 覆盖 `.prev`）、`logs/sniffer.jsonl`（仅 `--debug` 或 `WX_MINI_VIDEO_DEBUG=1` 开启，超过 2 MiB 覆盖 `.prev`）、`logs/ffmpeg/<候选ID>.log`（最多保留最近 20 份）及 `<数据目录>/history.jsonl`（永久追加成功下载记录）。
+- **三层有界日志与历史**：`logs/app.log`（超过 1 MiB 覆盖 `.prev`；TUI 运行时接管 Go 标准日志，仅将 HTTP 异常摘要写入 `app.log` 避免污染终端）、`logs/sniffer.jsonl`（仅 `--debug` 或 `WX_MINI_VIDEO_DEBUG=1` 开启，超过 2 MiB 覆盖 `.prev`）、`logs/ffmpeg/<候选ID>.log`（最多保留最近 20 份）及 `<数据目录>/history.jsonl`（永久追加成功下载记录）。
 
 ## 排障
 

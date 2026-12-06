@@ -134,6 +134,7 @@ type model struct {
 }
 
 func Run(runtime *app.Runtime) error {
+	defer runtime.CaptureTerminalDiagnostics()()
 	capability := logo.Probe()
 	appearance := ui.ParseAppearance(runtime.Settings.Appearance)
 	prefill := prepareDiscoveryTarget(runtime, runtime.Settings.Target.AppID)
