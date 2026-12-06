@@ -1,6 +1,8 @@
 # 锁定便携模式、版本化平铺 ZIP 与自动发布说明
 
-状态：已实施（2026-12-03）。修订 [ADR 0015](0015-two-dir-layout-config-json-and-bounded-logs.md) 的数据选址，以及 [ADR 0017](0017-github-actions-release-pipeline.md) 的打包和发布说明。
+[English](0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.en.md)
+
+状态：已实施（2026-12-03）；发布说明条款已修订（2026-12-06）：现以根目录双语 [CHANGELOG.md](../../CHANGELOG.md)（及对应英文版 `CHANGELOG.en.md`）为单一事实来源，由 `release.yml` 自动提取先中后英 Release Notes，不再使用 `--generate-notes`。其余便携模式锁定与版本化平铺 ZIP 决策继续生效。修订 [ADR 0015](0015-two-dir-layout-config-json-and-bounded-logs.md) 的数据选址，以及 [ADR 0017](0017-github-actions-release-pipeline.md) 的打包和发布说明。
 
 ## 背景
 

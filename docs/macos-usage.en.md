@@ -2,7 +2,7 @@
 
 [简体中文](macos-usage.md) · [Quick start](../README.en.md)
 
-Supports macOS 13+ with a single unsigned universal ZIP for Apple Silicon and Intel. [Download latest](https://github.com/muzijin701/wx-mini-video/releases/latest). For installation, upgrades, and basic steps, see [Quick start](../README.en.md); for filtering, live recording, and shortcuts, see [More usage tips](usage.en.md).
+Supports macOS 13+ with a single unsigned universal ZIP for Apple Silicon and Intel. [Download latest](https://github.com/muzijin701/wx-mini-video/releases/latest). For installation, upgrades, and basic steps, see [Quick start](../README.en.md); for filtering, live recording, and shortcuts, see [More usage tips](user-guide.en.md).
 
 ## Getting started
 
@@ -19,13 +19,13 @@ Supports macOS 13+ with a single unsigned universal ZIP for Apple Silicon and In
 
 ## Feedback
 
-[macOS native CI](https://github.com/muzijin701/wx-mini-video/actions/workflows/macos.yml) verifies the universal bundle, ffmpeg, segmented media, and isolated terminal launch on Intel and Apple Silicon. It does not replace Finder double-click, OS authorization, terminal mouse/resizing, or real WeChat testing.
+[Native CI](https://github.com/muzijin701/wx-mini-video/actions/workflows/ci.yml) verifies the universal bundle, ffmpeg, segmented media, and isolated terminal launch on Intel and Apple Silicon. It does not replace Finder double-click, OS authorization, terminal mouse/resizing, or real WeChat testing.
 
 When reporting issues, include your CPU architecture, macOS/WeChat versions, reproduction steps, and error summary. Never send private keys, cookies, auth headers, or signed URLs.
 
 ## Building and signing
 
-See [development and release](development.md#构建完整包) (Chinese) for universal bundle builds and verification. Maintainers with signing credentials can run:
+See [development and release](development.en.md#building-complete-bundles) for universal bundle builds and verification. Maintainers with signing credentials can run:
 
 ```sh
 export MACOS_SIGN_IDENTITY='Developer ID Application: YOUR NAME (TEAMID)'

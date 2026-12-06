@@ -1,5 +1,7 @@
 # 三个下载器的 HTTPS 捕获原理对比
 
+[English](https-proxy-comparison.en.md)
+
 按各仓库当前默认分支源码核对；发行包可能与源码分支不同。
 
 | 项目 | HTTPS 捕获方式 | 证书来源与信任 | 资源处理方式 |

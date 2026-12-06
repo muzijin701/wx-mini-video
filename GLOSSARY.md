@@ -1,5 +1,7 @@
 # wx-mini-video
 
+[English](GLOSSARY.en.md)
+
 `wx-mini-video` 面向 PC 微信小程序媒体保存，提供 Windows 稳定版及 macOS 未签名测试版。本文件只定义项目领域语言。
 
 ## Language

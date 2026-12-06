@@ -1,5 +1,7 @@
 # HTTPS 代理的根 CA 生成与叶证书签发对比
 
+[English](certificate-signing-comparison.en.md)
+
 `wx_channels_download` 通常在本机生成根 CA，也能复用已受信任的旧根。`res-downloader` 的各份安装共享源码内置的根 CA 和私钥。两者的默认代理后端都会按需签发客户端看到的 HTTPS 叶证书，但取主机名、管理叶私钥和缓存证书的方式不同。对比以核对时的默认分支源码为准，`wx_channels_download` 为 `main@6a1e548`，`res-downloader` 为 `master@f8ac4d9`。[wx_channels_download 源码](https://github.com/ltaoo/wx_channels_download/tree/6a1e5483bdbea84035f9d19210d5e69fd1d9e94e) · [res-downloader 源码](https://github.com/putyy/res-downloader/tree/f8ac4d9c85baf28322106e40ea3fdea9867e2f74)
 
 ## 根 CA 的来源与复用

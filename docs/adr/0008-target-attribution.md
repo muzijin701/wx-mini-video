@@ -1,5 +1,7 @@
 # 目标归属：严格 Referer 匹配 + 来源未确认媒体并入类型分类
 
+[English](0008-target-attribution.en.md)
+
 状态：已确认（2026-10-25）。修订 [ADR 0003](0003-target-appid-filtering.md)。
 
 后续分类修订：来源语义保持不变，v0.2.0 将直播独立、m3u8 分类显示名改为“分段媒体”，见 [ADR 0011](0011-single-main-surface-ui.md) 与 [ADR 0013](0013-live-stream-recording.md)。下文保留作出归属决策时的分类名称。

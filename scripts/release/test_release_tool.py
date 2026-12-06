@@ -34,6 +34,14 @@ def _create_repo_fixture(root: pathlib.Path, tag: str = "v0.3.1", *, app_ver: st
         f"[Mac]({release_url}/download/{macos_doc_tag}/wx-mini-video-{version}-macos-universal-unsigned.zip)\n",
         encoding="utf-8",
     )
+    (root / "CHANGELOG.md").write_text(
+        f"# 更新日志\n\n## {tag} (2026-12-03)\n\n- 中文变更记录。\n",
+        encoding="utf-8",
+    )
+    (root / "CHANGELOG.en.md").write_text(
+        f"# Changelog\n\n## {tag} (2026-12-03)\n\n- English release entry.\n",
+        encoding="utf-8",
+    )
 
     (root / "scripts/ffmpeg").mkdir(parents=True, exist_ok=True)
     baseline = {
@@ -159,6 +167,35 @@ class ReleaseToolTests(unittest.TestCase):
             (src_dir / "corresponding-source-windows-amd64.tar.gz").write_bytes(b"corrupt")
             with self.assertRaises(ValueError):
                 release_tool.run_fetch_sources(root, root / "release-files-bad", source_dir=src_dir)
+
+    def test_extract_notes_returns_bilingual_body_and_rejects_invalid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "CHANGELOG.md").write_text(
+                "# 更新日志\n\n## [Unreleased]\n\n- 未发布\n\n## v0.3.1 (2026-12-03)\n\n- 中文条目\n\n## v0.3.0 (2026-12-02)\n\n- 旧版本\n",
+                encoding="utf-8",
+            )
+            (root / "CHANGELOG.en.md").write_text(
+                "# Changelog\n\n## [Unreleased]\n\n- Pending\n\n## v0.3.1 (2026-12-03)\n\n- English entry\n\n## v0.3.0 (2026-12-02)\n\n- Older\n",
+                encoding="utf-8",
+            )
+            out = root / "notes.md"
+            notes = release_tool.run_extract_notes(root, "v0.3.1", out)
+            self.assertEqual(
+                notes,
+                "## 更新内容\n\n- 中文条目\n\n---\n\n## What's Changed\n\n- English entry\n",
+            )
+            self.assertEqual(out.read_text(encoding="utf-8"), notes)
+
+            with self.assertRaises(ValueError):
+                release_tool.extract_release_notes(root, "v9.9.9")
+
+            (root / "CHANGELOG.md").write_text(
+                "# 更新日志\n\n## v0.3.1 (2026-12-03)\n\n## v0.3.0 (2026-12-02)\n\n- 旧版本\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                release_tool.extract_changelog_section(root / "CHANGELOG.md", "v0.3.1")
 
 
 if __name__ == "__main__":

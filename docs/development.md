@@ -1,6 +1,8 @@
 # 开发与发布
 
-用户上手见 [README](../README.md)，配置与排障见 [维护指南](guide.md)。本页是开发、构建与发布命令的入口。
+[English](development.en.md)
+
+用户上手见 [README](../README.md)，配置与架构见 [架构与维护指南](architecture.md)。本页是开发、构建与发布命令的入口。
 
 ## 本地检查
 

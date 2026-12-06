@@ -85,13 +85,22 @@ fi
 # Installed binaries use ~/.wx-mini-video instead of portable data/ next to the executable.
 rm -rf "$SRC_DIR/data"
 
-PARENT_DIR="$(dirname "$INSTALL_DIR")"
-mkdir -p "$PARENT_DIR" "$BIN_DIR"
+INSTALL_NAME="$(basename -- "$INSTALL_DIR")"
+PARENT_DIR="$(dirname -- "$INSTALL_DIR")"
+mkdir -p -- "$PARENT_DIR" "$BIN_DIR"
+INSTALL_DIR="${PARENT_DIR%/}/$INSTALL_NAME"
+
+for link in "$BIN_DIR/wx-mini-video" "$BIN_DIR/wxmv"; do
+  if [ -d "$link" ] && [ ! -L "$link" ]; then
+    echo "Error: Cannot replace directory '$link' with a symlink." >&2
+    exit 1
+  fi
+done
 
 BACKUP_DIR=""
-if [ -e "$INSTALL_DIR" ]; then
-  if [ ! -d "$INSTALL_DIR" ]; then
-    echo "Error: Install path '$INSTALL_DIR' exists and is not a directory." >&2
+if [ -e "$INSTALL_DIR" ] || [ -L "$INSTALL_DIR" ]; then
+  if [ ! -d "$INSTALL_DIR" ] || [ -L "$INSTALL_DIR" ]; then
+    echo "Error: Install path '$INSTALL_DIR' must be a directory that is not a link." >&2
     exit 1
   fi
   for entry in "$INSTALL_DIR"/* "$INSTALL_DIR"/.*; do
@@ -106,37 +115,41 @@ if [ -e "$INSTALL_DIR" ]; then
     esac
   done
   BACKUP_DIR="${INSTALL_DIR}.bak.$$"
-  rm -rf "$BACKUP_DIR"
-  if ! mv "$INSTALL_DIR" "$BACKUP_DIR"; then
-    echo "Error: Failed to move existing installation '$INSTALL_DIR' (stop running wx-mini-video processes and retry)." >&2
+  if [ -e "$BACKUP_DIR" ] || [ -L "$BACKUP_DIR" ] || ! mv "$INSTALL_DIR" "$BACKUP_DIR"; then
+    echo "Error: Failed to move existing installation '$INSTALL_DIR' to '$BACKUP_DIR' (stop running wx-mini-video processes and retry)." >&2
     exit 1
   fi
 fi
 
 restore_backup() {
-  rm -rf "$INSTALL_DIR"
-  if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
-    mv "$BACKUP_DIR" "$INSTALL_DIR" >/dev/null 2>&1 || true
+  rm -rf "$INSTALL_DIR" || return 1
+  if [ -e "$INSTALL_DIR" ] || [ -L "$INSTALL_DIR" ]; then
+    return 1
   fi
+  if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
+    mv "$BACKUP_DIR" "$INSTALL_DIR" || return 1
+  fi
+  return 0
 }
 
-if ! mkdir -p "$INSTALL_DIR" || ! cp -R "$SRC_DIR"/. "$INSTALL_DIR"/; then
-  restore_backup
+if ! mkdir "$INSTALL_DIR" ||
+   ! cp -RP "$SRC_DIR"/. "$INSTALL_DIR"/ ||
+   ! printf '%s\n' "wx-mini-video" > "$INSTALL_DIR/.wx-mini-video-install" ||
+   ! chmod +x "$INSTALL_DIR/wx-mini-video.app/Contents/MacOS/wx-mini-video" ||
+   ! ln -snf "$INSTALL_DIR/wx-mini-video.app/Contents/MacOS/wx-mini-video" "$BIN_DIR/wx-mini-video" ||
+   ! ln -snf "$INSTALL_DIR/wx-mini-video.app/Contents/MacOS/wx-mini-video" "$BIN_DIR/wxmv"; then
   echo "Error: Failed to install into '$INSTALL_DIR'." >&2
+  if ! restore_backup; then
+    echo "Error: Could not restore '$INSTALL_DIR'. Backup directory: '$BACKUP_DIR'." >&2
+  fi
   exit 1
+fi
+if [ -d "$INSTALL_DIR/ffmpeg" ]; then
+  chmod +x "$INSTALL_DIR"/ffmpeg/ffmpeg-* 2>/dev/null || true
 fi
 if [ -n "$BACKUP_DIR" ] && [ -d "$BACKUP_DIR" ]; then
   rm -rf "$BACKUP_DIR"
 fi
-printf '%s\n' "wx-mini-video" > "$INSTALL_DIR/.wx-mini-video-install"
-
-chmod +x "$INSTALL_DIR/wx-mini-video.app/Contents/MacOS/wx-mini-video"
-if [ -d "$INSTALL_DIR/ffmpeg" ]; then
-  chmod +x "$INSTALL_DIR"/ffmpeg/ffmpeg-* 2>/dev/null || true
-fi
-
-ln -sf "$INSTALL_DIR/wx-mini-video.app/Contents/MacOS/wx-mini-video" "$BIN_DIR/wx-mini-video"
-ln -sf "$INSTALL_DIR/wx-mini-video.app/Contents/MacOS/wx-mini-video" "$BIN_DIR/wxmv"
 
 if [ "$NO_MODIFY_PATH" != "1" ]; then
   case ":${PATH}:" in

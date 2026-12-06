@@ -1,5 +1,7 @@
 # Windows 主程序以当前用户运行，仅证书操作提权
 
+[English](0009-user-scoped-windows-runtime.en.md)
+
 状态：已确认（2026-10-25）。修订 [ADR 0004](0004-windows-terminal-startup.md)。Windows 终端触发边界已由 [ADR 0016](0016-windows-terminal-reuse.md) 修订（2026-12-02）。
 
 ## 背景

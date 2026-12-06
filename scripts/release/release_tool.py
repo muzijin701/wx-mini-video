@@ -123,7 +123,42 @@ def run_guard(root: pathlib.Path, tag: str) -> None:
         if direct_links != expected_links and (direct_links or not latest_link.search(content)):
             raise ValueError(f"{rel_path} 中需要最新 Release 链接或 {tag} 的完整包下载链接")
 
+    extract_release_notes(root, tag)
     print(f"Guard 校验通过: {tag}")
+
+
+def extract_changelog_section(path: pathlib.Path, tag: str) -> str:
+    tag = _validate_tag(tag)
+    if not path.is_file():
+        raise ValueError(f"缺少变更日志: {path}")
+    text = path.read_text(encoding="utf-8")
+    pattern = re.compile(rf"^##[ \t]+{re.escape(tag)}(?:[ \t]+\([^)]+\))?[ \t]*$", re.MULTILINE)
+    matches = list(pattern.finditer(text))
+    if len(matches) != 1:
+        raise ValueError(f"{path.name} 中必须恰好包含一个 {tag} 版本章节（当前找到 {len(matches)} 个）")
+    start = matches[0].end()
+    next_heading = re.search(r"^##[ \t]+", text[start:], re.MULTILINE)
+    end = start + next_heading.start() if next_heading else len(text)
+    body = text[start:end].strip()
+    if not body:
+        raise ValueError(f"{path.name} 中 {tag} 章节内容为空")
+    return body
+
+
+def extract_release_notes(root: pathlib.Path, tag: str) -> str:
+    zh = extract_changelog_section(root / "CHANGELOG.md", tag)
+    en = extract_changelog_section(root / "CHANGELOG.en.md", tag)
+    return f"## 更新内容\n\n{zh}\n\n---\n\n## What's Changed\n\n{en}\n"
+
+
+def run_extract_notes(root: pathlib.Path, tag: str, out: pathlib.Path | None = None) -> str:
+    notes = extract_release_notes(root, tag)
+    if out is not None:
+        out.write_text(notes, encoding="utf-8", newline="\n")
+        print(f"已生成发布说明: {out}")
+    else:
+        sys.stdout.write(notes)
+    return notes
 
 
 def run_fetch_ffmpeg(root: pathlib.Path, platform: str, out_dir: pathlib.Path, archive_file: pathlib.Path | None = None) -> None:
@@ -241,6 +276,11 @@ def main(argv: list[str] | None = None) -> int:
     p_sums.add_argument("--dir", type=pathlib.Path, required=True)
     p_sums.add_argument("--tag", required=True)
 
+    p_notes = sub.add_parser("extract-notes")
+    p_notes.add_argument("--root", type=pathlib.Path, default=pathlib.Path.cwd())
+    p_notes.add_argument("--tag", required=True)
+    p_notes.add_argument("--out", type=pathlib.Path, default=None)
+
     args = parser.parse_args(argv)
     try:
         if args.command == "guard":
@@ -251,6 +291,8 @@ def main(argv: list[str] | None = None) -> int:
             run_fetch_sources(args.root, args.out_dir, args.source_dir)
         elif args.command == "write-sha256sums":
             run_write_sha256sums(args.dir, args.tag)
+        elif args.command == "extract-notes":
+            run_extract_notes(args.root, args.tag, args.out)
     except (ValueError, OSError, KeyError, zipfile.BadZipFile) as exc:
         print(f"错误: {exc}", file=sys.stderr)
         return 1

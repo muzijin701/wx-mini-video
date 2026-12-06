@@ -1,5 +1,7 @@
 # 使用 GitHub Actions 自动构建、校验与发布 Release
 
+[English](0017-github-actions-release-pipeline.en.md)
+
 状态：已实施（2026-12-02）。补充并细化 [ADR 0010](0010-source-built-ffmpeg.md) 中关于正式分发随包自建 `ffmpeg` 与同页提供 GPLv3 对应源码的自动化发布约束。
 
 当前 ZIP 契约、文档链接校验和 Release 说明生成方式见 [ADR 0018](0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.md)。下文记录原始决策。

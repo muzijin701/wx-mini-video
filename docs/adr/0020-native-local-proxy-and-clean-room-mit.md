@@ -1,5 +1,7 @@
 # ADR 0020: 自研本地代理与洁净室重建后的 MIT 许可
 
+[English](0020-native-local-proxy-and-clean-room-mit.en.md)
+
 状态：已采纳（2026-12-06）
 
 ## 背景

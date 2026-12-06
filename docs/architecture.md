@@ -1,6 +1,8 @@
-# 维护指南
+# 架构与维护指南
 
-快速上手见 [README.md](../README.md) 、[进阶操作与排错](usage.md) 和 [macOS 使用说明](macos-usage.md)。维护参考见 [领域术语](../GLOSSARY.md)、[架构决策](adr/) 和 [GitHub Releases](https://github.com/muzijin701/wx-mini-video/releases)。
+[English](architecture.en.md)
+
+快速上手见 [README.md](../README.md)、[进阶操作与排错](user-guide.md) 和 [macOS 使用说明](macos-usage.md)。维护参考见 [领域术语](../GLOSSARY.md)、[架构决策](adr/) 和 [更新日志](../CHANGELOG.md)。
 
 ## 架构与目录
 
@@ -23,7 +25,7 @@
 | `scripts/windows/` | `build.bat`、Windows ffmpeg 获取、包校验与 `.syso` 图标资源生成（`genicon/`） |
 | `scripts/macos/` | macOS 通用包构建、`Info.plist`、权限、`sign-macos.sh` 与 `verify-macos.py` |
 | `scripts/ffmpeg/` | 固定源码自建 LGPLv3 ffmpeg 脚本、样片验证、`release-ffmpeg-baseline.json` 与 `verify-release-sources.py` |
-| `scripts/release/`、`.github/workflows/release.yml` | 标签驱动发版，负责一致性和防覆盖校验、校验并搬运基线自建 ffmpeg 与对应源码、生成 `SHA256SUMS.txt` 和溯源证明，以及发布 GitHub 自动生成的更新说明 |
+| `scripts/release/`、`.github/workflows/release.yml` | 标签驱动发版，负责一致性和防覆盖校验、校验并搬运基线自建 ffmpeg 与对应源码、生成 `SHA256SUMS.txt` 和溯源证明，以及从根目录双语 `CHANGELOG` 自动提取发布说明 |
 
 核心边界遵循已记录的 ADR：
 
@@ -60,7 +62,7 @@
 
 ## 排障
 
-面向普通用户的配置说明与排障表格已迁移至[进阶操作与排错](usage.md#排障)。
+面向普通用户的配置说明与排障表格已迁移至[进阶操作与排错](user-guide.md#排障)。
 
 ## 开发验证与分发
 

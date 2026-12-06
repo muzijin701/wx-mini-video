@@ -1,5 +1,7 @@
 # Windows 启动优先使用 Terminal 并请求管理员权限
 
+[English](0004-windows-terminal-startup.en.md)
+
 状态：已由 [ADR 0009](0009-user-scoped-windows-runtime.md) 修订（2026-10-25）：Terminal 首选保留，整体提权取消。触发边界已由 [ADR 0016](0016-windows-terminal-reuse.md) 进一步修订（2026-12-02）：命令行启动复用当前终端，仅双击落入传统 `conhost.exe` 时转交 Terminal。以下保留原始决策背景。
 
 用户已确认同一程序在传统控制台中中文缺失，而在 Windows Terminal 中显示正常。保留单二进制便携包，由程序启动入口选择已安装的 Windows Terminal，减少用户手动更改终端、字体和启动方式的步骤。

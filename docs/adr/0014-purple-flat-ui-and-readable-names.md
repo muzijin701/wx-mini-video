@@ -1,5 +1,7 @@
 # 紫色现代扁平化界面、业务域名提示与可读资源命名
 
+[English](0014-purple-flat-ui-and-readable-names.en.md)
+
 状态：已实施（2026-11-26）。修订 [ADR 0011](0011-single-main-surface-ui.md)（视觉风格、图标来源与去自绘化、全界面扁平按钮与小程序可读提示）与 [ADR 0012](0012-per-appid-download-layout.md)（带真实资源标题的落盘文件命名）。
 
 ## 背景

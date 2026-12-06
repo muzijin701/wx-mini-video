@@ -1,6 +1,6 @@
 # 进阶操作
 
-[快速上手](../README.md) · [English](usage.en.md)
+[English](user-guide.en.md) · [快速上手](../README.md)
 
 ## 选定小程序
 

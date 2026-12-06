@@ -1,15 +1,15 @@
 # 微信小程序媒体下载器
 
+[English](README.en.md) · [下载最新版](https://github.com/muzijin701/wx-mini-video/releases/latest)
+
 抓包保存**电脑版微信小程序**中的图片、视频和音频，并支持录制 HTTP-FLV 直播。
 
-[下载最新版](https://github.com/muzijin701/wx-mini-video/releases/latest) · [English](https://github.com/muzijin701/wx-mini-video/blob/main/README.en.md)
-
-![微信小程序媒体下载器界面](https://raw.githubusercontent.com/muzijin701/wx-mini-video/main/docs/images/screenshot.png)
+![微信小程序媒体下载器界面](docs/images/screenshot.png)
 
 ## 支持的平台
 
 - Windows x86-64。
-- macOS 13+（Intel / Apple Silicon）：未签名测试版，首次启动可能被系统拦截，见 [macOS 使用说明](https://github.com/muzijin701/wx-mini-video/blob/main/docs/macos-usage.md)。
+- macOS 13+（Intel / Apple Silicon）：未签名测试版，首次启动可能被系统拦截，见 [macOS 使用说明](docs/macos-usage.md)。
 
 ## 安装
 
@@ -67,7 +67,7 @@ curl -fsSL https://raw.githubusercontent.com/muzijin701/wx-mini-video/main/insta
 - 便携版：数据保存在程序旁的 `data/`（需可写），默认下载在 `data/downloads/`。升级前退出旧版并保留原有 `data/`。
 - 从 v0.2.1 或更早版本升级：先备份旧设置和下载；旧 YAML、外观、下载目录和根证书不会自动迁移。按提示信任新证书，在新生成的 `config.json` 中重新设置。
 - `certificates/` 含本机私钥，请勿连同数据目录一起分享。
-- **卸载与清理**：先正常退出（`Ctrl+Q`）以恢复系统代理。包管理器版运行 `scoop uninstall muzijin701/wx-mini-video` 或 `brew uninstall wx-mini-video`；一键脚本版删除 `%LOCALAPPDATA%\Programs\wx-mini-video`（Windows）或 `~/.local/share/wx-mini-video` 与 `~/.local/bin/wx*`（macOS）；便携版直接删除解压目录。如不再使用，可在系统证书管理（Windows `certmgr.msc` / macOS 钥匙串访问）中删除本工具的根证书，再按需删除 `~/.wx-mini-video/`。
+- **卸载与清理**：先正常退出（`Ctrl+Q`）以恢复系统代理。包管理器版运行 `scoop uninstall muzijin701/wx-mini-video` 或 `brew uninstall wx-mini-video`；一键脚本版删除 `%LOCALAPPDATA%\Programs\wx-mini-video`（Windows）或 `~/.local/share/wx-mini-video`、`~/.local/bin/wx-mini-video` 与 `~/.local/bin/wxmv`（macOS）；便携版直接删除解压目录。如不再使用，可在系统证书管理（Windows `certmgr.msc` / macOS 钥匙串访问）中删除本工具的根证书，再按需删除 `~/.wx-mini-video/`。
 
 ## 常见问题
 
@@ -75,4 +75,4 @@ curl -fsSL https://raw.githubusercontent.com/muzijin701/wx-mini-video/main/insta
 - **直播一直没结束？** HTTP-FLV 要手动点「停止」保存；HLS/m3u8 只下载当前播放列表，不能持续录制。
 - **异常退出后不能上网？** 重开工具，等代理运行后用 `Ctrl+Q` 正常退出；恢复失败时选「重试恢复并退出」。
 
-[进阶操作与排错](https://github.com/muzijin701/wx-mini-video/blob/main/docs/usage.md) · [macOS 说明](https://github.com/muzijin701/wx-mini-video/blob/main/docs/macos-usage.md) · [第三方组件与许可](THIRD-PARTY-NOTICES.md)
+[进阶操作与排错](docs/user-guide.md) · [macOS 说明](docs/macos-usage.md) · [开发与发布](docs/development.md) · [第三方组件与许可](THIRD-PARTY-NOTICES.md) · [更新日志](CHANGELOG.md) · [许可证](LICENSE)

@@ -1,5 +1,7 @@
 # ADR 0019：构建暂存与发布产物分离
 
+[English](0019-staged-build-outputs.en.md)
+
 状态：已采用。补充 [ADR 0018](0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.md)。
 
 ## 背景

@@ -1,5 +1,7 @@
 # 第三方组件与许可声明
 
+[English](THIRD-PARTY-NOTICES.en.md)
+
 本文件说明 `wx-mini-video` 发布包内第三方组件的来源、许可与获取对应源码的方式。项目自身代码采用 MIT License，第三方组件各自保留其许可。
 
 ## 随包 ffmpeg（Windows 与 macOS 完整包）

@@ -1,5 +1,7 @@
 # Windows 命令行启动复用当前终端，仅双击传统控制台时转交 Windows Terminal
 
+[English](0016-windows-terminal-reuse.en.md)
+
 状态：已实施（2026-12-02）。修订 [ADR 0004](0004-windows-terminal-startup.md) 与 [ADR 0009](0009-user-scoped-windows-runtime.md) 中 Windows 终端自动重启的触发边界。
 
 ## 背景

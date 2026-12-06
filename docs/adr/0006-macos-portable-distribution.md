@@ -1,5 +1,7 @@
 # macOS 保留便携分发与下载目录
 
+[English](0006-macos-portable-distribution.en.md)
+
 状态：2026-10-20 用户已确认的需求决策，已补本地适配；真实 Mac 验收、签名和公证尚未完成。安装模式数据分离与便携 `data/` 约定已由 [ADR 0015](0015-two-dir-layout-config-json-and-bounded-logs.md) 修订（2026-12-02）。
 
 macOS 首版采用同时支持 Apple Silicon 与 Intel 的便携 ZIP，延续终端 TUI，媒体默认保存到完整解压后的便携应用目录下的 `downloads/`。用户明确要求保持 Windows 版本的文件组织，因此选择便携分发，替代讨论初期的 DMG 安装方案；延续 [ADR 0002](0002-portable-runtime-data.md) 的布局及 [ADR 0005](0005-local-ca-lifecycle.md) 的本机私钥例外。

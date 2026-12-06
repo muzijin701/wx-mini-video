@@ -14,6 +14,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: false
+
 env:
   PYTHONUTF8: '1'
 
@@ -215,7 +219,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: release-artifacts
 
@@ -233,7 +237,7 @@ jobs:
           ls -lh release-files
 
       - name: 生成构建溯源证明
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: release-files/*
 
@@ -250,9 +254,10 @@ jobs:
             fi
             gh release delete "$TAG" --yes
           fi
+          python3 -B scripts/release/release_tool.py extract-notes --root . --tag "$TAG" --out release-notes.md
           gh release create "$TAG" release-files/* \
             --title "wx-mini-video $TAG" \
-            --generate-notes \
+            --notes-file release-notes.md \
             --verify-tag
 
       - name: 校验公网对应源码入口与摘要

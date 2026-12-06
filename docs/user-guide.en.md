@@ -1,6 +1,6 @@
 # More usage tips
 
-[Quick start](../README.en.md) · [简体中文](usage.md)
+[简体中文](user-guide.md) · [Quick start](../README.en.md)
 
 ## Select a Mini Program
 

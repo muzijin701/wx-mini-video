@@ -1,5 +1,7 @@
 # 两目录分离、单一 config.json 与三层有界日志
 
+[English](0015-two-dir-layout-config-json-and-bounded-logs.en.md)
+
 状态：已实施（2026-12-02）。替代 [ADR 0002](0002-portable-runtime-data.md)；修订 [ADR 0005](0005-local-ca-lifecycle.md) 的根证书私钥存放位置、[ADR 0006](0006-macos-portable-distribution.md) 的安装模式布局、[ADR 0007](0007-bundled-ffmpeg.md) 的受管 ffmpeg 存放位置及 [ADR 0012](0012-per-appid-download-layout.md) 的运行时文件留根条款。
 
 数据目录选址以 [ADR 0018](0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.md) 的便携模式锁定规则为准。

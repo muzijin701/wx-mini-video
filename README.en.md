@@ -1,15 +1,15 @@
 # WeChat Mini Program Media Downloader
 
+[简体中文](README.md) · [Download latest](https://github.com/muzijin701/wx-mini-video/releases/latest)
+
 Capture and save images, videos, and audio from **WeChat Mini Programs** on desktop, with HTTP-FLV live stream recording.
 
-[Download latest](https://github.com/muzijin701/wx-mini-video/releases/latest) · [简体中文](https://github.com/muzijin701/wx-mini-video/blob/main/README.md)
-
-![WeChat Mini Program Media Downloader interface](https://raw.githubusercontent.com/muzijin701/wx-mini-video/main/docs/images/screenshot.png)
+![WeChat Mini Program Media Downloader interface](docs/images/screenshot.png)
 
 ## Supported platforms
 
 - Windows x86-64.
-- macOS 13+ (Intel and Apple Silicon): unsigned preview. If macOS blocks the first launch, see the [Mac instructions](https://github.com/muzijin701/wx-mini-video/blob/main/docs/macos-usage.en.md).
+- macOS 13+ (Intel and Apple Silicon): unsigned preview. If macOS blocks the first launch, see the [Mac instructions](docs/macos-usage.en.md).
 
 ## Install
 
@@ -69,7 +69,7 @@ The interface is currently in Chinese.
 - Portable copies store data in a writable `data/` folder next to the program, with downloads saved to `data/downloads/` by default. Quit the old version and keep your original `data/` when upgrading.
 - From v0.2.1 or earlier, back up your old settings and downloads first. Old YAML, appearance settings, download paths, and root certificates are not migrated. Trust the new certificate when prompted and reapply settings in the new `config.json`.
 - Do not share your data directory: `certificates/` contains a private key.
-- **Uninstall and cleanup**: Quit normally (`Ctrl+Q`) first so the system proxy is restored. Run `scoop uninstall muzijin701/wx-mini-video` or `brew uninstall wx-mini-video` for package-manager installs; remove `%LOCALAPPDATA%\Programs\wx-mini-video` (Windows) or `~/.local/share/wx-mini-video` and `~/.local/bin/wx*` (macOS) for script installs; or delete the extracted folder for portable copies. You can also remove the tool's root certificate from Windows `certmgr.msc` or macOS Keychain Access, then delete `~/.wx-mini-video/` if no longer needed.
+- **Uninstall and cleanup**: Quit normally (`Ctrl+Q`) first so the system proxy is restored. Run `scoop uninstall muzijin701/wx-mini-video` or `brew uninstall wx-mini-video` for package-manager installs; remove `%LOCALAPPDATA%\Programs\wx-mini-video` (Windows) or `~/.local/share/wx-mini-video`, `~/.local/bin/wx-mini-video`, and `~/.local/bin/wxmv` (macOS) for script installs; or delete the extracted folder for portable copies. You can also remove the tool's root certificate from Windows `certmgr.msc` or macOS Keychain Access, then delete `~/.wx-mini-video/` if no longer needed.
 
 ## FAQ
 
@@ -77,4 +77,4 @@ The interface is currently in Chinese.
 - **Live download never ends?** Stop HTTP-FLV recordings manually to save them. HLS/m3u8 only downloads the current playlist, not a continuous live recording.
 - **Network stops working after a crash?** Relaunch the tool, wait for the proxy to run, then press `Ctrl+Q` to quit normally. If restoration fails, choose “重试恢复并退出” (Retry restoration and quit).
 
-[More usage tips and troubleshooting](https://github.com/muzijin701/wx-mini-video/blob/main/docs/usage.en.md) · [macOS instructions](https://github.com/muzijin701/wx-mini-video/blob/main/docs/macos-usage.en.md) · [Third-party licenses](THIRD-PARTY-NOTICES.md)
+[More usage tips and troubleshooting](docs/user-guide.en.md) · [macOS instructions](docs/macos-usage.en.md) · [Development and releases](docs/development.en.md) · [Third-party licenses](THIRD-PARTY-NOTICES.en.md) · [Changelog](CHANGELOG.en.md) · [License](LICENSE)
