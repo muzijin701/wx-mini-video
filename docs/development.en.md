@@ -42,7 +42,7 @@ Windows verifies install, upgrade, checksums, and CLI entrypoints in temp direct
 
 ## Release checklist
 
-1. Sync `AppVer` in `main.go`, `CHANGELOG.md`, `CHANGELOG.en.md`, and `scripts/ffmpeg/ffmpeg-corresponding-sources.json`. Validate with `python -B scripts/release/release_tool.py guard --root . --tag v0.3.1` (adjust tag for the release).
+1. Sync `AppVer` in `main.go`, `CHANGELOG.md`, `CHANGELOG.en.md`, and `scripts/ffmpeg/ffmpeg-corresponding-sources.json`. Validate with `python -B scripts/release/release_tool.py guard --root . --tag v1.0.1` (adjust tag for the release).
 2. Push the release tag only after explicit authorization. `.github/workflows/release.yml` validates Windows, Intel macOS, and Apple Silicon macOS, gathers ZIPs, corresponding sources, and SHA-256 sums, extracts bilingual release notes from `CHANGELOG.md` and `CHANGELOG.en.md`, and publishes the GitHub Release. Update Scoop and Homebrew only after verifying public Release assets.
 3. macOS ships unsigned previews by default. For signing and notarization, see [macOS Preview](macos-usage.en.md#building-and-signing); signed artifacts stay separate from unsigned bundles.
 

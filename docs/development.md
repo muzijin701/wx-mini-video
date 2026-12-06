@@ -42,7 +42,7 @@ Windows 在临时目录检查安装、升级、校验值和命令入口，不启
 
 ## 发布检查
 
-1. 同步 `main.go` 的 `AppVer` 与 `scripts/ffmpeg/ffmpeg-corresponding-sources.json` 的对应源码入口。用 `python -B scripts/release/release_tool.py guard --root . --tag v0.3.1` 校验，版本号按本次发布调整。
+1. 同步 `main.go` 的 `AppVer`、`CHANGELOG.md`、`CHANGELOG.en.md` 与 `scripts/ffmpeg/ffmpeg-corresponding-sources.json` 的对应源码入口。用 `python -B scripts/release/release_tool.py guard --root . --tag v1.0.1` 校验，版本号按本次发布调整。
 2. 获得授权后才推送发布标签。`.github/workflows/release.yml` 在 Windows、Intel 和 Apple Silicon 上验收；全部通过后汇总 ZIP、对应源码和 SHA-256，再公开 Release。软件源只在公开附件复核通过后更新。
 3. macOS 默认分发未签名测试版。另行做签名与公证时见 [macOS 使用说明](macos-usage.md#构建与正式签名)，产物与未签名包分隔。
 

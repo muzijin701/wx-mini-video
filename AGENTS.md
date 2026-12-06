@@ -9,7 +9,7 @@
 - **术语：** `GLOSSARY.md`。
 - **架构、配置与排障：** [架构与维护指南](docs/architecture.md)。构建、测试、发版只看 [开发与发布](docs/development.md)。
 - **用户流程：** [README.md](README.md)、[进阶操作与排错](docs/user-guide.md)、[macOS 使用说明](docs/macos-usage.md)。**版本历史：** 根目录双语 [CHANGELOG.md](CHANGELOG.md) / [CHANGELOG.en.md](CHANGELOG.en.md)。
-- **数据选址、ZIP 布局与发布说明：** [ADR 0018](docs/adr/0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.md) 修订 ADR 0015 与 ADR 0017。
+- **数据选址、ZIP 布局、构建产物与发布说明：** [ADR 0018](docs/adr/0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.md) 修订 ADR 0015 与 ADR 0017，[ADR 0019](docs/adr/0019-staged-build-outputs.md) 规定构建暂存与产物目录边界。
 - **ffmpeg 许可与源码义务：** `THIRD-PARTY-NOTICES.md`、`scripts/ffmpeg/README.md`、[ADR 0007](docs/adr/0007-bundled-ffmpeg.md)、[ADR 0010](docs/adr/0010-source-built-ffmpeg.md)。
 - **关键决策：** [ADR 0008](docs/adr/0008-target-attribution.md) 归属语义、[ADR 0009](docs/adr/0009-user-scoped-windows-runtime.md) 与 [ADR 0016](docs/adr/0016-windows-terminal-reuse.md) Windows 启动/终端复用、[ADR 0011](docs/adr/0011-single-main-surface-ui.md) UI、[ADR 0012](docs/adr/0012-per-appid-download-layout.md) 下载目录、[ADR 0013](docs/adr/0013-live-stream-recording.md) 直播录制、[ADR 0014](docs/adr/0014-purple-flat-ui-and-readable-names.md) 紫色扁平化 UI 与可读名称、[ADR 0015](docs/adr/0015-two-dir-layout-config-json-and-bounded-logs.md) 两目录分离/单一 `config.json`/三层有界日志、[ADR 0017](docs/adr/0017-github-actions-release-pipeline.md) GitHub Actions 自动发版。
 - **本地代理边界与项目许可：** [ADR 0020](docs/adr/0020-native-local-proxy-and-clean-room-mit.md)。

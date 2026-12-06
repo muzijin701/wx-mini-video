@@ -115,6 +115,7 @@ def run_guard(root: pathlib.Path, tag: str) -> None:
         ("README.md", (windows_zip, macos_zip)),
         ("README.en.md", (windows_zip, macos_zip)),
         ("docs/macos-usage.md", (macos_zip,)),
+        ("docs/macos-usage.en.md", (macos_zip,)),
     )
     for rel_path, assets in doc_checks:
         content = (root / rel_path).read_text(encoding="utf-8")

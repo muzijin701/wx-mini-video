@@ -2,6 +2,10 @@
 
 [简体中文](CHANGELOG.md)
 
+## v1.0.1 (2026-12-06)
+
+- Fixed Go HTTP diagnostic logs overwriting the full-screen TUI; while the TUI is running, only sanitized anomaly summaries are written to the rotating `logs/app.log`.
+
 ## v1.0.0 (2026-12-06)
 
 ### Architecture & Licensing

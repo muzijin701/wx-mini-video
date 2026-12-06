@@ -14,11 +14,13 @@ def _sha256(data: bytes) -> str:
 
 def _create_repo_fixture(root: pathlib.Path, tag: str = "v0.3.1", *, app_ver: str | None = None,
                          source_tag: str | None = None,
-                         readme_tag: str | None = None, macos_doc_tag: str | None = None) -> None:
+                         readme_tag: str | None = None, macos_doc_tag: str | None = None,
+                         macos_en_doc_tag: str | None = None) -> None:
     app_ver = app_ver or tag
     source_tag = source_tag or tag
     readme_tag = readme_tag or tag
     macos_doc_tag = macos_doc_tag or tag
+    macos_en_doc_tag = macos_en_doc_tag or tag
 
     (root / "main.go").write_text(f'package main\n\nvar AppVer = "{app_ver}"\n', encoding="utf-8")
     release_url = "https://github.com/muzijin701/wx-mini-video/releases"
@@ -32,6 +34,10 @@ def _create_repo_fixture(root: pathlib.Path, tag: str = "v0.3.1", *, app_ver: st
     (root / "docs").mkdir(parents=True, exist_ok=True)
     (root / "docs/macos-usage.md").write_text(
         f"[Mac]({release_url}/download/{macos_doc_tag}/wx-mini-video-{version}-macos-universal-unsigned.zip)\n",
+        encoding="utf-8",
+    )
+    (root / "docs/macos-usage.en.md").write_text(
+        f"[Mac]({release_url}/download/{macos_en_doc_tag}/wx-mini-video-{version}-macos-universal-unsigned.zip)\n",
         encoding="utf-8",
     )
     (root / "CHANGELOG.md").write_text(
@@ -94,7 +100,7 @@ class ReleaseToolTests(unittest.TestCase):
             _create_repo_fixture(root, "v0.3.1")
             release_url = "https://github.com/MuZiJin701/wx-mini-video/releases"
             latest = f"[Download]({release_url}/latest)\n"
-            for name in ("README.md", "README.en.md", "docs/macos-usage.md"):
+            for name in ("README.md", "README.en.md", "docs/macos-usage.md", "docs/macos-usage.en.md"):
                 (root / name).write_text(latest, encoding="utf-8")
             release_tool.run_guard(root, "v0.3.1")
 
@@ -112,6 +118,7 @@ class ReleaseToolTests(unittest.TestCase):
             ("source_url_mismatch", "v0.3.1", {"source_tag": "v0.3.0"}),
             ("readme_link_mismatch", "v0.3.1", {"readme_tag": "v0.3.0"}),
             ("macos_doc_mismatch", "v0.3.1", {"macos_doc_tag": "v0.3.0"}),
+            ("macos_en_doc_mismatch", "v0.3.1", {"macos_en_doc_tag": "v0.3.0"}),
         ]
         for name, tag, kwargs in cases:
             with self.subTest(name=name):

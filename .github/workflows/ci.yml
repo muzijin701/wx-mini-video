@@ -96,6 +96,7 @@ jobs:
       - name: 构建并验证通用便携包
         id: package
         run: |
+          python3 -B -m unittest discover -s scripts -p "test_*.py"
           python3 -B -m unittest discover -s scripts/macos -p "test_*.py"
           python3 -B -m unittest discover -s scripts/ffmpeg -p "test_*.py"
           python3 -B -m unittest discover -s scripts/release -p "test_*.py"
