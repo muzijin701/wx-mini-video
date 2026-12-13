@@ -1,6 +1,6 @@
-"""在 macOS 验证便携包及终端内启动。
+"""在 macOS 验证发布包、只读 CLI 查询及终端内启动。
 
-TUI 验收使用临时目录中的隔离配置与 HOME：关闭系统代理、跳过根证书安装、
+TUI 验收使用临时目录中的隔离配置、--data-dir 与 HOME：关闭系统代理、跳过根证书安装、
 下载目录与证书目录都落在临时目录内，不修改用户的系统代理或证书信任库。
 """
 
@@ -37,8 +37,10 @@ def write_isolated_config(data_dir, downloads_dir):
     downloads_path = pathlib.Path(downloads_dir)
     config = data_path / "config.json"
     payload = {
-        "version": 1,
-        "appearance": "system",
+        "version": 2,
+        "ui": {
+            "appearance": "system",
+        },
         "download": {
             "dir": str(downloads_path),
             "ffmpeg": "",
@@ -92,6 +94,23 @@ def wait_for_tui_exit(process, master, output, timeout=15):
     return process.wait(timeout=max(0.1, deadline - time.monotonic()))
 
 
+def check_cli_readonly(executable, cwd, version, home):
+    env = dict(os.environ, HOME=str(home))
+    env.pop("WX_MINI_VIDEO_DEBUG", None)
+    for flag in ("--version", "-v"):
+        out = subprocess.check_output([str(executable), flag], cwd=cwd, env=env, text=True, timeout=15).strip()
+        assert out == f"wx-mini-video {version}", f"{flag} 输出异常: {out!r}"
+    paths_out = subprocess.check_output([str(executable), "--paths"], cwd=cwd, env=env, text=True, timeout=15)
+    assert str(pathlib.Path(home) / ".wx-mini-video") in paths_out, paths_out
+    assert not (pathlib.Path(home) / ".wx-mini-video").exists(), "只读查询不得创建 ~/.wx-mini-video"
+    custom = pathlib.Path(cwd) / "readonly-query-dir"
+    custom_out = subprocess.check_output(
+        [str(executable), "--data-dir", str(custom), "--paths"], cwd=cwd, env=env, text=True, timeout=15,
+    )
+    assert str(custom) in custom_out, custom_out
+    assert not custom.exists(), "--data-dir --paths 不得创建数据目录"
+
+
 def check_tui(executable, cwd, data_dir, downloads, home):
     import fcntl
     import pty
@@ -109,7 +128,7 @@ def check_tui(executable, cwd, data_dir, downloads, home):
         )
         env.pop("WX_MINI_VIDEO_DEBUG", None)
         process = subprocess.Popen(
-            [str(executable)], cwd=cwd, env=env,
+            [str(executable), "--data-dir", str(data_dir)], cwd=cwd, env=env,
             stdin=slave, stdout=slave, stderr=slave,
         )
         deadline = time.monotonic() + 30
@@ -132,12 +151,12 @@ def check_tui(executable, cwd, data_dir, downloads, home):
         text = output.decode("utf-8", errors="replace")
         assert "AppID" in text, text
         assert "代理运行中" in text, "启动即发现未进入代理运行状态:\n" + startup_diagnostics(output, data_dir)
-        # 便携模式下证书与日志必须生成在便携 data/ 内，且不得写入临时 HOME 的 ~/.wx-mini-video。
+        # 指定 --data-dir 时证书与日志必须生成在指定数据目录内，且不得创建 ~/.wx-mini-video。
         certificates = pathlib.Path(data_dir) / "certificates"
-        assert certificates.is_dir(), f"证书目录未落在便携 data/: {certificates}"
-        assert (certificates / "root-ca.pem").is_file(), f"root-ca.pem 未落在便携 data/: {certificates}"
-        assert (pathlib.Path(data_dir) / "logs" / "app.log").is_file(), "app.log 未生成在便携 data/logs/"
-        assert not (pathlib.Path(home) / ".wx-mini-video").exists(), "便携模式不得回退写入 ~/.wx-mini-video"
+        assert certificates.is_dir(), f"证书目录未落在 --data-dir: {certificates}"
+        assert (certificates / "root-ca.pem").is_file(), f"root-ca.pem 未落在 --data-dir: {certificates}"
+        assert (pathlib.Path(data_dir) / "logs" / "app.log").is_file(), "app.log 未生成在 --data-dir/logs/"
+        assert not (pathlib.Path(home) / ".wx-mini-video").exists(), "指定 --data-dir 不得创建 ~/.wx-mini-video"
         assert downloads.is_dir(), f"隔离下载目录未创建: {downloads}"
         os.write(master, b"\x1b")
         assert wait_for_tui_exit(process, master, output) == 0, startup_diagnostics(output, data_dir)
@@ -186,7 +205,7 @@ def main():
         else (root / "assets/licenses/GPLv3.txt").read_bytes()
     )
     expected = {
-        "README.md", "data/", "THIRD-PARTY-NOTICES.md",
+        "README.md", "THIRD-PARTY-NOTICES.md",
         "wx-mini-video.app/Contents/Info.plist", executable_name,
         "wx-mini-video.app/Contents/Resources/logo.icns",
         "ffmpeg/ffmpeg-amd64", "ffmpeg/ffmpeg-arm64", "ffmpeg/LICENSE.txt",
@@ -194,8 +213,7 @@ def main():
     with zipfile.ZipFile(archive) as package:
         assert len(package.infolist()) == len(expected), package.namelist()
         assert set(package.namelist()) == expected, package.namelist()
-        data_info = package.getinfo("data/")
-        assert data_info.is_dir() and data_info.file_size == 0, "data/ 必须是空目录条目"
+        assert "data/" not in package.namelist(), "发布包不得包含 data/ 目录"
         assert package.read("README.md") == (root / "docs/macos-usage.md").read_bytes()
         assert package.read("ffmpeg/LICENSE.txt") == expected_license
         assert package.read("THIRD-PARTY-NOTICES.md") == (root / "THIRD-PARTY-NOTICES.md").read_bytes()
@@ -248,7 +266,9 @@ def main():
         downloads = base / "downloads"
         config = write_isolated_config(base / "data", downloads)
         parsed = json.loads(config.read_text(encoding="utf-8"))
-        assert parsed["version"] == 1, "隔离配置 version 必须为 1"
+        assert parsed["version"] == 2, "隔离配置 version 必须为 2"
+        assert parsed["ui"]["appearance"] == "system", "隔离配置 ui.appearance 必须为 system"
+        assert "appearance" not in parsed, "v2 配置不得保留顶层 appearance"
         assert parsed["proxy"]["system"] is False, "隔离配置必须关闭系统代理"
         assert parsed["proxy"]["skip_install_root_cert"] is True, "隔离配置必须跳过根证书安装"
         assert parsed["target"]["app_id"] == "", "隔离配置不得预填或自动确认目标"
@@ -257,28 +277,30 @@ def main():
         print("已通过 ZIP、双架构、随包 ffmpeg、许可、构建来源、应用图标与权限检查；隔离配置契约通过；未执行 macOS 原生启动")
         return
     with tempfile.TemporaryDirectory(prefix="wx-mini-video 测试 ") as directory:
-        portable = pathlib.Path(directory) / "便携包"
-        subprocess.run(["/usr/bin/ditto", "-x", "-k", str(archive), str(portable)], check=True)
-        executable = portable / executable_name
-        assert (portable / "data").is_dir(), "便携包解压后缺少 data/ 目录"
+        unpacked = pathlib.Path(directory) / "发布包"
+        subprocess.run(["/usr/bin/ditto", "-x", "-k", str(archive), str(unpacked)], check=True)
+        executable = unpacked / executable_name
+        assert not (unpacked / "data").exists(), "发布包解压后不得包含 data/ 目录"
         assert executable.stat().st_mode & 0o777 == 0o755
         subprocess.run(["/usr/bin/lipo", str(executable), "-verify_arch", "x86_64", "arm64"], check=True)
-        subprocess.run(["/usr/bin/plutil", "-lint", str(portable / "wx-mini-video.app/Contents/Info.plist")], check=True)
-        assert (portable / "wx-mini-video.app/Contents/Resources/logo.icns").read_bytes() == bundle_icon_bytes
+        subprocess.run(["/usr/bin/plutil", "-lint", str(unpacked / "wx-mini-video.app/Contents/Info.plist")], check=True)
+        assert (unpacked / "wx-mini-video.app/Contents/Resources/logo.icns").read_bytes() == bundle_icon_bytes
         for arch, lipo_arch in (("amd64", "x86_64"), ("arm64", "arm64")):
-            ffmpeg_path = portable / f"ffmpeg/ffmpeg-{arch}"
+            ffmpeg_path = unpacked / f"ffmpeg/ffmpeg-{arch}"
             assert ffmpeg_path.stat().st_mode & 0o777 == 0o755, ffmpeg_path
             subprocess.run(["/usr/bin/lipo", str(ffmpeg_path), "-verify_arch", lipo_arch], check=True)
-        assert (portable / "ffmpeg/LICENSE.txt").read_bytes() == expected_license
+        assert (unpacked / "ffmpeg/LICENSE.txt").read_bytes() == expected_license
         downloads = pathlib.Path(directory) / "isolated-downloads"
+        data_dir = pathlib.Path(directory) / "isolated-data"
         home = pathlib.Path(directory) / "home"
         home.mkdir(parents=True, exist_ok=True)
-        write_isolated_config(portable / "data", downloads)
-        check_tui(executable, directory, portable / "data", downloads, home)
-        moved = portable.with_name("移动后的便携目录")
-        portable.rename(moved)
-        check_tui(moved / executable_name, directory, moved / "data", downloads, home)
-    print("已通过 ZIP、双架构、随包 ffmpeg、许可、构建来源、应用图标、权限、中文空格路径和移动目录后的 TUI 启动/退出检查（隔离配置，未修改系统代理或安装证书）")
+        check_cli_readonly(executable, directory, version, home)
+        write_isolated_config(data_dir, downloads)
+        check_tui(executable, directory, data_dir, downloads, home)
+        moved = unpacked.with_name("移动后的程序目录")
+        unpacked.rename(moved)
+        check_tui(moved / executable_name, directory, data_dir, downloads, home)
+    print("已通过 ZIP、双架构、随包 ffmpeg、许可、构建来源、应用图标、权限、只读 CLI 查询、中文空格路径和移动程序目录后的 TUI 启动/退出检查（隔离配置，未修改系统代理或安装证书）")
 
 
 if __name__ == "__main__":

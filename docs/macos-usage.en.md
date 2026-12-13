@@ -6,7 +6,7 @@ Supports macOS 13+ with a single unsigned universal ZIP for Apple Silicon and In
 
 ## Getting started
 
-1. For portable copies, extract everything together; `.app`, `data/`, and `ffmpeg/` must stay in the same folder. Do not move `.app` alone or save downloads inside it.
+1. When running from an unpacked archive, extract everything together; keep `.app` and `ffmpeg/` in the same folder. Do not move `.app` alone or save downloads inside it. All launch methods share `~/.wx-mini-video/` by default (overridable with `--data-dir <path>`).
 2. Open `wx-mini-video.app`. If macOS blocks it, allow it under **Privacy & Security**. If Gatekeeper App Translocation triggers on first launch, drag the app out of the extracted folder and back in, then try again.
 3. Allow Terminal control and root certificate trust when prompted. The certificate is added to your user keychain; enabling or restoring the system proxy prompts for administrator permission while the TUI runs as your normal user.
 
@@ -25,7 +25,7 @@ When reporting issues, include your CPU architecture, macOS/WeChat versions, rep
 
 ## Building and signing
 
-See [development and release](development.en.md#building-complete-bundles) for universal bundle builds and verification. Maintainers with signing credentials can run:
+See [development and release](development.en.md#building-complete-bundles) for universal bundle builds and verification. The ZIP ships the app icon, dual-arch FFmpeg, and licenses, with no `data/` directory, downloads, or private keys. Maintainers with signing credentials can run:
 
 ```sh
 export MACOS_SIGN_IDENTITY='Developer ID Application: YOUR NAME (TEAMID)'

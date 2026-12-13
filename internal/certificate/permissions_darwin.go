@@ -45,5 +45,5 @@ func isUnsupportedPermissionErr(err error) bool {
 }
 
 func unsupportedPermissionWarning(path string) string {
-	return fmt.Sprintf("当前文件系统不支持 POSIX 权限控制，根证书私钥将以未受限权限保存在 %s；请勿将包含 data/certificates/ 的目录分享给他人", path)
+	return fmt.Sprintf("当前文件系统不支持 POSIX 权限控制，根证书私钥将以未受限权限保存在 %s；请勿将包含 certificates/ 的目录分享给他人", path)
 }

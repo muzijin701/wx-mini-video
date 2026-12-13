@@ -25,7 +25,6 @@ if ([System.IO.Path]::GetFileName($ZipPath) -cne $archiveName) {
 $expected = @(
     'README.md',
     'wx-mini-video.exe',
-    'data/',
     'ffmpeg/ffmpeg.exe',
     'ffmpeg/LICENSE.txt',
     'THIRD-PARTY-NOTICES.md'
@@ -59,8 +58,8 @@ try {
         throw "Unexpected package contents. Expected: $($expectedSorted -join ', '); actual: $($actual -join ', ')"
     }
 
-    if ($entries['data/'].Length -ne 0) {
-        throw "data/ 必须是空目录条目"
+    if ($entries.ContainsKey('data/')) {
+        throw "发布包不得包含 data/ 目录"
     }
 
     $ffmpeg = $entries['ffmpeg/ffmpeg.exe']

@@ -21,11 +21,16 @@ func PrepareConsole() (bool, error) {
 		return false, err
 	}
 	if strings.Contains(exe, "/AppTranslocation/") {
-		return false, fmt.Errorf("macOS 首次运行保护将应用放在临时隔离目录中，无法定位完整解压目录。请在 Finder 中将 wx-mini-video.app 拖出解压目录，再拖回该目录并重新双击")
+		return false, fmt.Errorf("macOS 首次运行保护将应用放在临时隔离目录中，无法定位随包 ffmpeg 目录。请在 Finder 中将 wx-mini-video.app 拖出解压目录，再拖回该目录并重新双击")
 	}
-	root := macPortableDirectory(exe)
+	cwd, err := os.Getwd()
+	if err != nil {
+		cwd = ""
+	}
+	forwarded := NormalizeDataDirArgs(os.Args[1:], cwd)
+	root := macBundleDirectory(exe)
 	command := "cd " + ShellQuote(root) + " && /usr/bin/env WX_MINI_VIDEO_MAC_TUI=1 " + ShellQuote(exe)
-	for _, arg := range os.Args[1:] {
+	for _, arg := range forwarded {
 		command += " " + ShellQuote(arg)
 	}
 	_, err = RunMacCommand("/usr/bin/osascript", "-e", "on run argv\n tell application \"Terminal\"\n activate\n do script (item 1 of argv)\n end tell\nend run", "--", command)
@@ -35,7 +40,7 @@ func PrepareConsole() (bool, error) {
 	return true, nil
 }
 
-func macPortableDirectory(exe string) string {
+func macBundleDirectory(exe string) string {
 	dir := filepath.Dir(exe)
 	if filepath.Base(dir) == "MacOS" && filepath.Base(filepath.Dir(dir)) == "Contents" && strings.HasSuffix(filepath.Base(filepath.Dir(filepath.Dir(dir))), ".app") {
 		return filepath.Dir(filepath.Dir(filepath.Dir(dir)))

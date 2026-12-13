@@ -119,7 +119,7 @@ func TestAppearanceSwitchPersistsToConfigJSON(t *testing.T) {
 	if saved, ok := msg.(appearanceSavedMsg); !ok || saved.err != nil {
 		t.Fatalf("saving appearance failed: %#v", msg)
 	}
-	reloaded := config.NewInDataDir(m.runtime.Config.DataDir, config.DataSourcePortable, "test", "debug")
+	reloaded := config.NewInDataDir(m.runtime.Config.DataDir)
 	if err := reloaded.LoadOrCreate(); err != nil {
 		t.Fatal(err)
 	}

@@ -97,20 +97,16 @@ func TestPackagePreservesExecutableModeAndExcludesRuntimeData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer archive.Close()
-	if len(archive.File) != len(executables)+len(documents)+1 {
+	if len(archive.File) != len(executables)+len(documents) {
 		t.Fatalf("unexpected package contents: %d", len(archive.File))
 	}
 	modes := make(map[string]os.FileMode, len(archive.File))
-	foundEmptyDataDir := false
 	for _, file := range archive.File {
 		name := file.Name
 		modes[name] = file.Mode().Perm()
-		if name == "data/" && file.FileInfo().IsDir() && file.UncompressedSize64 == 0 {
-			foundEmptyDataDir = true
+		if name == "data/" || strings.HasPrefix(name, "data/") {
+			t.Fatalf("package must not include data/ entry: %s", name)
 		}
-	}
-	if !foundEmptyDataDir {
-		t.Fatal("package missing empty data/ directory entry")
 	}
 	for _, name := range executables {
 		if got := modes[name]; got != 0o755 {

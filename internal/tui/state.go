@@ -396,10 +396,7 @@ func (m model) openDirectory() tea.Cmd {
 		target = m.runtime.Settings.Target.AppID
 	}
 	return func() tea.Msg {
-		if err := m.runtime.OpenDownloadDir(target); err != nil {
-			return logMsg("打开下载目录失败: " + err.Error())
-		}
-		return logMsg("已打开下载目录")
+		return openDirMsg{err: m.runtime.OpenDownloadDir(target)}
 	}
 }
 

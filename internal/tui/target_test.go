@@ -32,7 +32,7 @@ func targetMediaObservation(appID string) localproxy.Observation {
 func targetRuntime(t *testing.T) *app.Runtime {
 	t.Helper()
 	dataDir := filepath.Join(t.TempDir(), "data")
-	cfg := config.NewInDataDir(dataDir, config.DataSourcePortable, "test", "debug")
+	cfg := config.NewInDataDir(dataDir)
 	if err := cfg.LoadOrCreate(); err != nil {
 		t.Fatal(err)
 	}

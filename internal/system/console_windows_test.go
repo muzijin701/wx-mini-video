@@ -175,3 +175,29 @@ func TestConsoleLaunchHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestConsoleStartupNormalizesRelativeDataDirBeforeHandoff(t *testing.T) {
+	directory := `D:\Work`
+	var launchedArgs []string
+	env := consoleEnvironment{
+		executable:          `C:\Tools\wx-mini-video.exe`,
+		directory:           directory,
+		consoleProcessCount: 1,
+		findTerminal:        func() (string, error) { return `C:\WindowsApps\wt.exe`, nil },
+		launch: func(_ string, args []string, _ string) error {
+			launchedArgs = append([]string(nil), args...)
+			return nil
+		},
+	}
+	relaunched, err := prepareConsole(env, []string{"--data-dir", `./test`, "--debug"})
+	if err != nil || !relaunched {
+		t.Fatalf("prepareConsole() = (%v, %v)", relaunched, err)
+	}
+	want := []string{
+		"-w", "new", "new-tab", "-d", `D:\Work`, `C:\Tools\wx-mini-video.exe`,
+		terminalChildArg, "--data-dir", `D:\Work\test`, "--debug",
+	}
+	if !reflect.DeepEqual(launchedArgs, want) {
+		t.Fatalf("launchedArgs = %#v, want %#v", launchedArgs, want)
+	}
+}

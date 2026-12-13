@@ -204,7 +204,7 @@ func newTestRuntime(t *testing.T, settings config.AppSettings) *Runtime {
 
 func TestNewRuntimeWiresLiveResolutionToStore(t *testing.T) {
 	dataDir := t.TempDir()
-	cfg := config.NewInDataDir(dataDir, config.DataSourcePortable, "test", "debug")
+	cfg := config.NewInDataDir(dataDir)
 	if err := cfg.LoadOrCreate(); err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestNewRuntimeWiresLiveResolutionToStore(t *testing.T) {
 
 func TestRuntimeLogAppAndSaveAppearanceIsolateDownloadsDir(t *testing.T) {
 	dataDir := t.TempDir()
-	cfg := config.NewInDataDir(dataDir, config.DataSourceHome, "test", "debug")
+	cfg := config.NewInDataDir(dataDir)
 	if err := cfg.LoadOrCreate(); err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestRuntimeLiveResolutionToleratesMissingStore(t *testing.T) {
 }
 
 func TestTerminalDiagnosticsSummarizeUnexpectedHTTPData(t *testing.T) {
-	cfg := config.NewInDataDir(t.TempDir(), config.DataSourcePortable, "test", "debug")
+	cfg := config.NewInDataDir(t.TempDir())
 	runtime := NewRuntime(cfg)
 	t.Cleanup(func() { _ = runtime.Close() })
 
@@ -347,6 +347,59 @@ func TestCaptureTerminalDiagnosticsToleratesNilRuntime(t *testing.T) {
 	}
 	if log.Writer() != &terminal {
 		t.Fatal("closing nil-runtime capture did not restore the standard logger")
+	}
+}
+
+func TestOpenDownloadDirBlocksUnavailablePathAndRecoversWithoutRestart(t *testing.T) {
+	origOpen := openPathFn
+	t.Cleanup(func() { openPathFn = origOpen })
+	var opened string
+	openPathFn = func(path string) error {
+		opened = path
+		return nil
+	}
+
+	root := t.TempDir()
+	blocker := filepath.Join(root, "drive-offline")
+	if err := os.WriteFile(blocker, []byte("not a dir"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	downloadDir := filepath.Join(blocker, "videos")
+
+	// Startup succeeds even when download.dir is temporarily unavailable.
+	dataDir := t.TempDir()
+	cfgRaw := `{"version":2,"download":{"dir":"` + filepath.ToSlash(downloadDir) + `"}}`
+	if err := os.WriteFile(filepath.Join(dataDir, config.ConfigFileName), []byte(cfgRaw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.NewInDataDir(dataDir)
+	if err := cfg.LoadOrCreate(); err != nil {
+		t.Fatalf("LoadOrCreate() should succeed with unavailable download.dir: %v", err)
+	}
+	r := NewRuntime(cfg)
+	t.Cleanup(func() { _ = r.Close() })
+
+	// OpenDownloadDir fails cleanly with path & keeps original config.
+	err := r.OpenDownloadDir("")
+	if err == nil || !strings.Contains(err.Error(), downloadDir) {
+		t.Fatalf("OpenDownloadDir(unavailable) = %v, want path error", err)
+	}
+	if opened != "" {
+		t.Fatalf("openPathFn should not be called when unavailable, got %q", opened)
+	}
+	if r.Settings.DownloadDir != downloadDir {
+		t.Fatalf("DownloadDir changed unexpectedly: %q", r.Settings.DownloadDir)
+	}
+
+	// Simulate drive becoming available -> retry succeeds without restart.
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.OpenDownloadDir(""); err != nil {
+		t.Fatalf("OpenDownloadDir(recovered) error = %v", err)
+	}
+	if opened != downloadDir {
+		t.Fatalf("opened = %q, want %q", opened, downloadDir)
 	}
 }
 

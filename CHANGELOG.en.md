@@ -2,6 +2,25 @@
 
 [简体中文](CHANGELOG.md)
 
+## v2.0.0 (2026-12-13)
+
+### Breaking Changes
+
+- **Removed Portable Mode; unified default Data Directory at `~/.wx-mini-video/`**: Unpacked archives, install scripts, Scoop, Homebrew, and source runs all default to `~/.wx-mini-video/` for the current OS user, overridable per launch only with `--data-dir <path>`. Release ZIPs no longer ship `data/`, and creating `data/` beside the binary has no effect.
+  - **Manual migration from legacy portable `data/`**: Users already using `~/.wx-mini-video/` do not need to move any files. If your previous data lives in `data/` next to an older binary, quit the old version completely and back up your files (back up both directories separately if both contain data), copy what you want to keep (`config.json`, `certificates/`, `downloads/`, `history.jsonl`) into `~/.wx-mini-video/`, and verify the new version works before removing the old folder. The new version never scans, moves, or deletes old `data/` folders automatically.
+- **Relative `download.dir` now anchors to the active Data Directory**: Relative values in `config.json` (such as `"videos"`) now resolve under `<Data Directory>/videos` instead of the launch working directory. **Upgrade note**: If you previously used a relative `download.dir` and want to keep saving to the original folder, change it to an absolute path before upgrading; existing files stay where they are.
+- **`config.json` schema upgraded to `version: 2` (automatic in-place upgrade)**: Moved top-level `appearance` into `ui.appearance` and incremented the independent schema integer to `2`. On normal startup, valid `version: 1` files are strictly validated, converted in memory, and atomically replaced in place with no backup file. Unknown higher versions abort startup leaving the file untouched.
+
+### Added & Improved
+
+- **Standard read-only CLI flags**: Added `--help`/`-h`, `--version`/`-v` (outputs `wx-mini-video 2.0.0`), `--paths`, and `--data-dir <path>`, rejecting unknown flags. Read-only queries run before terminal handoff and the instance lock, creating no files/directories and never upgrading config or changing permissions. When `config.json` is malformed or unreadable, `--paths` still prints known paths and states why the download directory cannot be determined.
+- **Per-user single-instance lock**: Enforces one active `wx-mini-video` instance per OS user via a Windows named mutex (`Local\wx-mini-video-instance`) or a user-scoped `flock` under `$TMPDIR` on macOS. Launching a second instance—even with a different `--data-dir`—exits cleanly before modifying the system proxy and never creates `~/.wx-mini-video/`.
+- **Security and reliability hardening**:
+  - Unified runtime log rotation for both `logs/app.log` and `logs/sniffer.jsonl` at 1 MiB with a single atomic `.prev` backup (`logs/ffmpeg/` still keeps the latest 20 logs), adding Windows reparse-point checks and brief sharing-violation retries to both config replacement and log rotation.
+  - Tightened app-owned sensitive directories/files to `0700`/`0600` on macOS/Linux at creation and startup (never following symlinks or recursing into download directories); on Windows, emits a reminder when `--data-dir` is outside the user home directory while keeping dedicated ACL tightening on `certificates/` and `root-ca.pem`.
+  - Startup still succeeds when `download.dir` points to a temporarily disconnected or unwritable drive; only download and open-folder actions are blocked (keeping the configured path so retrying works without restart once the drive returns).
+  - Normalized relative `--data-dir` arguments to absolute paths before Windows Terminal / macOS Terminal handoff so the caller's working directory is preserved.
+
 ## v1.0.1 (2026-12-06)
 
 - Fixed Go HTTP diagnostic logs overwriting the full-screen TUI; while the TUI is running, only sanitized anomaly summaries are written to the rotating `logs/app.log`.

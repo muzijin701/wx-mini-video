@@ -20,6 +20,16 @@ class PackageNameTests(unittest.TestCase):
             ).strip()
             self.assertEqual(name, "wx-mini-video-1.2.3-macos-universal-unsigned.zip")
 
+    def test_isolated_config_uses_v2_schema(self):
+        import json
+        with tempfile.TemporaryDirectory() as directory:
+            base = pathlib.Path(directory)
+            cfg = verifier.write_isolated_config(base / "data", base / "downloads")
+            parsed = json.loads(cfg.read_text(encoding="utf-8"))
+            self.assertEqual(parsed["version"], 2)
+            self.assertEqual(parsed["ui"]["appearance"], "system")
+            self.assertNotIn("appearance", parsed)
+
 
 class StartupDiagnosticsTests(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "PTY drain requires POSIX")

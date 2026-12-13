@@ -111,19 +111,11 @@ The read-only install or extraction directory containing executables, **Bundled 
 _Avoid_: portable app dir, package dir, current working directory
 
 **Data Directory**:
-The single local root holding config, state, logs, root CA material, **Managed FFmpeg**, and default **Download Directory**. Resolves **Installed Mode** only when no `data/` exists beside the binary.
-_Avoid_: config dir, cache dir, state dir
-
-**Portable Mode**:
-Self-contained mode locked whenever `data/` exists beside the **Program Directory**. `data/` must be a writable regular directory; symlinks, Windows reparse points/junctions, non-directories, or permission failures abort startup.
-_Avoid_: green edition, single-folder mode
-
-**Installed Mode**:
-Separated mode used when package managers or install scripts remove bundled `data/`, storing the **Data Directory** under `~/.wx-mini-video/` so upgrades preserve user data.
-_Avoid_: global mode, system mode
+The single local root holding config, state, logs, root CA material, **Managed FFmpeg**, and default **Download Directory**. Defaults to `~/.wx-mini-video/` across all install channels and can only be overridden with `--data-dir <path>`. Rejects symlinks and Windows reparse points, failing closed without fallback.
+_Avoid_: config dir, cache dir, state dir, portable data dir
 
 **Download Directory**:
-Root directory holding only finished downloaded media and segment temp files; defaults under the **Data Directory** or can be customized in config.
+Root directory holding only finished downloaded media and segment temp files; defaults to `<Data Directory>/downloads`, and relative `download.dir` values anchor to the active **Data Directory**.
 _Avoid_: output dir, save path, runtime dir
 
 **Target Directory**:
@@ -143,8 +135,8 @@ FFmpeg downloaded and stored by the tool inside the **Data Directory**, used onl
 _Avoid_: system ffmpeg, PATH ffmpeg
 
 **Complete Bundle**:
-The sole distribution archive for Windows and macOS, bundling **Bundled FFmpeg** for **Segmented Media** and ready to run in **Portable Mode** after extraction.
-_Avoid_: offline edition
+The sole distribution archive for Windows and macOS, bundling **Bundled FFmpeg** for **Segmented Media** without any `data/` directory; shared across manual extraction, install scripts, Scoop, and Homebrew.
+_Avoid_: offline edition, portable bundle
 
 **Build Staging Directory**:
 Exclusive workspace for a single build's compilation, assembly, and verification; unverified files are never distributed from here.

@@ -82,9 +82,6 @@ if [ ! -f "$SRC_DIR/wx-mini-video.app/Contents/MacOS/wx-mini-video" ]; then
   exit 1
 fi
 
-# Installed binaries use ~/.wx-mini-video instead of portable data/ next to the executable.
-rm -rf "$SRC_DIR/data"
-
 INSTALL_NAME="$(basename -- "$INSTALL_DIR")"
 PARENT_DIR="$(dirname -- "$INSTALL_DIR")"
 mkdir -p -- "$PARENT_DIR" "$BIN_DIR"

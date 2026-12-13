@@ -64,14 +64,12 @@ set GOARCH=amd64
 go build -trimpath -ldflags="-s -w" -o "%DIST_DIR%\wx-mini-video.exe" "%ROOT_DIR%"
 set BUILD_ERR=%errorlevel%
 if not "%BUILD_ERR%"=="0" exit /b %BUILD_ERR%
-if not exist "%DIST_DIR%\data" mkdir "%DIST_DIR%\data"
-if errorlevel 1 exit /b 1
 copy /Y "%ROOT_DIR%\README.md" "%DIST_DIR%\README.md" >nul
 if errorlevel 1 exit /b 1
 exit /b 0
 
 :package
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem; $src=(Resolve-Path -LiteralPath '%DIST_DIR%').Path.TrimEnd('\')+'\'; $zip=[System.IO.Compression.ZipFile]::Open('%ZIP_PATH%', [System.IO.Compression.ZipArchiveMode]::Create); try { $null=$zip.CreateEntry('data/'); foreach($f in (Get-ChildItem -LiteralPath '%DIST_DIR%' -Recurse -File)) { $rel=$f.FullName.Substring($src.Length).Replace('\','/'); [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null } } finally { $zip.Dispose() }"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem; $src=(Resolve-Path -LiteralPath '%DIST_DIR%').Path.TrimEnd('\')+'\'; $zip=[System.IO.Compression.ZipFile]::Open('%ZIP_PATH%', [System.IO.Compression.ZipArchiveMode]::Create); try { foreach($f in (Get-ChildItem -LiteralPath '%DIST_DIR%' -Recurse -File)) { $rel=$f.FullName.Substring($src.Length).Replace('\','/'); [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $f.FullName, $rel, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null } } finally { $zip.Dispose() }"
 if errorlevel 1 exit /b 1
 exit /b 0
 

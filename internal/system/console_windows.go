@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const terminalChildArg = "--wx-mini-video-terminal"
+const terminalChildArg = TerminalChildArg
 
 var (
 	kernel32DLL               = windows.NewLazySystemDLL("kernel32.dll")
@@ -92,6 +92,7 @@ func prepareConsole(env consoleEnvironment, args []string) (bool, error) {
 	if err != nil {
 		return false, nil
 	}
+	forwarded = NormalizeDataDirArgs(forwarded, env.directory)
 	terminalArgs := []string{"-w", "new", "new-tab", "-d", env.directory, env.executable, terminalChildArg}
 	terminalArgs = append(terminalArgs, forwarded...)
 	// wt treats unescaped semicolons as separators between terminal commands.

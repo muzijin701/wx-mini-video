@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -19,8 +20,8 @@ func restrictCertificatePath(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return "", fmt.Errorf("拒绝使用符号链接保存根证书: %s", path)
+	if info.Mode()&os.ModeSymlink != 0 || isReparsePoint(info) {
+		return "", fmt.Errorf("拒绝使用符号链接或重解析点保存根证书: %s", path)
 	}
 	if !info.IsDir() && !info.Mode().IsRegular() {
 		return "", fmt.Errorf("根证书路径不是普通文件: %s", path)
@@ -42,9 +43,14 @@ func restrictCertificatePath(path string) (string, error) {
 		return "", nil
 	}
 	if isUnsupportedACLFilesystem(path, err) {
-		return fmt.Sprintf("当前磁盘不支持 NTFS 访问控制，根证书私钥将以未受限权限保存在 %s；请勿将包含 data/certificates/ 的目录分享给他人", path), nil
+		return fmt.Sprintf("当前磁盘不支持 NTFS 访问控制，根证书私钥将以未受限权限保存在 %s；请勿将包含 certificates/ 的目录分享给他人", path), nil
 	}
 	return "", err
+}
+
+func isReparsePoint(info os.FileInfo) bool {
+	attrs, ok := info.Sys().(*syscall.Win32FileAttributeData)
+	return ok && attrs.FileAttributes&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0
 }
 
 func isUnsupportedACLFilesystem(path string, secErr error) bool {

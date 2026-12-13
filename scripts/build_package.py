@@ -1,4 +1,4 @@
-"""Build and verify one portable package before replacing the previous output."""
+"""Build and verify one release package before replacing the previous output."""
 
 import argparse
 import hashlib
@@ -37,7 +37,7 @@ def check_existing_output(output: Path) -> bool:
         ):
             raise ValueError(
                 f"输出目录含非标准产物，未改动: {entry}。"
-                "请先备份或迁走旧目录（包括便携 data/），或用 --output-dir 选择新目录。"
+                "请先备份或迁走旧目录，或用 --output-dir 选择新目录。"
             )
     return True
 

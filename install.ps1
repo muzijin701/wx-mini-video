@@ -68,12 +68,6 @@ try {
         throw "Archive verification failed: wx-mini-video.exe not found in extracted package."
     }
 
-    # Installed binaries store config, certificates, logs, and default downloads in ~/.wx-mini-video.
-    $BundledDataDir = Join-Path $sourceRoot "data"
-    if (Test-Path -LiteralPath $BundledDataDir) {
-        Remove-Item -LiteralPath $BundledDataDir -Recurse -Force
-    }
-
     $Target = [System.IO.DirectoryInfo]($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($InstallDir))
     if ($Target.Parent) {
         New-Item -ItemType Directory -Force -Path $Target.Parent.FullName | Out-Null

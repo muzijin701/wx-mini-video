@@ -31,6 +31,7 @@ type Runtime struct {
 	Store            *miniprogram.Store
 	Downloader       *minidownload.Downloader
 	CertWarning      string
+	DataDirWarning   string
 	proxyServer      *controller.Server
 	cert             *certificate.CertFileAndKeyFile
 	appLogger        *slog.Logger
@@ -366,8 +367,26 @@ func (r *Runtime) downloadDirForTarget(targetAppID string) string {
 	return root
 }
 
+var openPathFn = system.Open
+
 func (r *Runtime) OpenDownloadDir(targetAppID string) error {
-	return system.Open(r.downloadDirForTarget(targetAppID))
+	dir := r.downloadDirForTarget(targetAppID)
+	if strings.TrimSpace(dir) == "" {
+		return fmt.Errorf("下载目录未配置")
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			if mkErr := os.MkdirAll(dir, 0o755); mkErr != nil {
+				return fmt.Errorf("下载目录 %s 不可用，请检查磁盘连接或目录权限（原配置已保留，恢复后可直接重试）: %w", dir, mkErr)
+			}
+		} else {
+			return fmt.Errorf("下载目录 %s 不可用，请检查磁盘连接或目录权限（原配置已保留，恢复后可直接重试）: %w", dir, err)
+		}
+	} else if !info.IsDir() {
+		return fmt.Errorf("下载目录路径不是目录: %s（原配置已保留）", dir)
+	}
+	return openPathFn(dir)
 }
 
 func (r *Runtime) SetTarget(target miniprogram.Target) {
@@ -475,7 +494,7 @@ func (r *Runtime) exportRootCert() (string, error) {
 	if r.cert == nil || len(r.cert.Cert) == 0 || path == "" {
 		return "", fmt.Errorf("证书或导出路径为空")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(path, r.cert.Cert, 0o644); err != nil {

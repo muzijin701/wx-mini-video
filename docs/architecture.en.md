@@ -10,9 +10,9 @@ Single-binary Go TUI (Bubble Tea + native Go standard-library local proxy), Wind
 
 | Path | Responsibility |
 | --- | --- |
-| `main.go`, `internal/system/` | Entrypoint, Windows Terminal reuse and double-click handoff, system proxy and process management |
-| `internal/config/` | Portable mode locking vs installed mode resolution, strict `config.json` validation and atomic writes |
-| `internal/logging/` | Bounded three-tier logging (`app.log` / `sniffer.jsonl` single `.prev` rotation, 20 retained `logs/ffmpeg/` files) |
+| `main.go`, `internal/system/` | Entrypoint, standard read-only CLI (`--help`/`--version`/`--paths`/`--data-dir`), terminal handoff (preserving relative `--data-dir` CWD base), per-user single-instance lock, system proxy and process management |
+| `internal/config/` | Single user Data Directory resolution (default `~/.wx-mini-video/`, `--data-dir` override), strict `config.json` v2 validation and in-place v1→v2 upgrade, atomic writes with reparse-point checks and retry, permission hardening |
+| `internal/logging/` | Bounded three-tier logging (`app.log` and `sniffer.jsonl` unified 1 MiB single `.prev` rotation, 20 retained `logs/ffmpeg/` files) |
 | `internal/certificate/` | Root CA generation/reuse, thumbprint trust checks, ACL tightening with degraded warning, legacy shared cert cleanup |
 | `internal/app/` | Orchestration of proxy, target, candidates, downloader, and logger; live stream status writeback |
 | `internal/tui/` | Single main surface (target selector / target bar / tabs / flat action bar / table), appearance dropdown, mouse hit-testing |
@@ -29,7 +29,7 @@ Single-binary Go TUI (Bubble Tea + native Go standard-library local proxy), Wind
 
 Core boundaries follow recorded ADRs:
 
-- **Program/data separation**: `data/` beside the binary locks Portable Mode and requires a writable regular directory (rejecting symlinks and Windows reparse points). Only when `data/` is absent does the app resolve `~/.wx-mini-video` ([ADR 0015](adr/0015-two-dir-layout-config-json-and-bounded-logs.en.md), [ADR 0018](adr/0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.en.md)).
+- **Single user Data Directory & single-instance lock**: Portable `data/` mode is removed; all install channels default to `~/.wx-mini-video/` with `--data-dir <path>` as the sole override (no parallel env var). Symlinks and Windows reparse points fail closed without fallback. An OS-level per-user lock (`Local\wx-mini-video-instance` mutex on Windows, user-scoped `flock` under `$TMPDIR` on macOS) blocks concurrent instances without touching `~/.wx-mini-video/`; read-only CLI queries run before terminal handoff and locking with zero disk writes. See [ADR 0021](adr/0021-single-user-data-dir-cli-and-config-v2.en.md) (revising [ADR 0015](adr/0015-two-dir-layout-config-json-and-bounded-logs.en.md) and [ADR 0018](adr/0018-strict-portable-lock-flat-versioned-archives-and-auto-notes.en.md)).
 - **Startup and privileges**: Windows CLI launches reuse the active terminal; only double-clicking `.exe` into standalone `conhost.exe` hands off to Windows Terminal ([ADR 0016](adr/0016-windows-terminal-reuse.en.md)). The app runs unprivileged and writes `HKCU` proxy settings, invoking UAC only for certificate store actions ([ADR 0009](adr/0009-user-scoped-windows-runtime.en.md)). macOS manages active network service proxies via system authorization and trusts the cert in the user keychain ([ADR 0006](adr/0006-macos-portable-distribution.en.md)).
 - **Native local proxy**: Media streams forward with zero body buffering; targeted responses are passively observed up to 4 MiB. See [ADR 0020](adr/0020-native-local-proxy-and-clean-room-mit.en.md) for leaf cert signing, idempotent shutdown, and MIT relicensing.
 - **Discovery and strict attribution**: Proxy and discovery start automatically (`target.app_id` only prefills the input). Only requests with a `servicewechat.com/<AppID>/<ver>/page-frame.html` Referer matching the target are attributed; other media appear marked `?` ([ADR 0008](adr/0008-target-attribution.en.md)).
@@ -37,13 +37,13 @@ Core boundaries follow recorded ADRs:
 
 ## Configuration, logs, and certificates
 
-All global settings and appearance preferences live in `<data>/config.json` (`version: 1`). Unknown or duplicate keys and out-of-range values are rejected; edits take effect on restart (UI appearance switches write back atomically).
+All global settings and appearance preferences live in `<data>/config.json` (`version: 2`). Missing configs generate `version: 2` defaults; valid legacy `version: 1` files are strictly validated and atomically upgraded in place to `version: 2` (no backup file); `version: 2` is read without rewriting; higher unknown versions abort startup leaving the file intact. Unknown or duplicate keys and out-of-range values are rejected; edits take effect on restart (UI appearance switches write back atomically to `ui.appearance`).
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `version` | `1` | Schema version, fixed at `1` |
-| `appearance` | `"system"` | Appearance mode: `system` / `light` / `dark` |
-| `download.dir` | `""` | Defaults to `<data>/downloads`; supports `~/` expansion |
+| `version` | `2` | Independent integer schema version, currently `2` (auto-upgrades `1`) |
+| `ui.appearance` | `"system"` | Appearance mode: `system` / `light` / `dark` |
+| `download.dir` | `""` | Defaults to `<data>/downloads`; relative paths anchor to the active data directory; supports `~/` expansion |
 | `download.ffmpeg` | `""` | Explicit FFmpeg path (highest priority; legacy `"ffmpeg"` treated as empty, no PATH lookup) |
 | `download.mode` | `"auto"` | Concurrent prefetch for ≥20 segments, else local proxy to FFmpeg; options: `prefetch` / `remote-ffmpeg` |
 | `download.segment_concurrency` / `segment_retries` | `6` / `3` | Prefetch concurrency (`1–64`) and retries (`0–20`) |
@@ -57,8 +57,8 @@ All global settings and appearance preferences live in `<data>/config.json` (`ve
 | `cert.file` / `cert.key` | `""` / `""` | Paired PEM certificate and private key overriding auto-generated CA |
 
 - **FFmpeg priority**: `download.ffmpeg` > bundled FFmpeg (`<program>\ffmpeg\ffmpeg.exe` or `<program>/ffmpeg/ffmpeg-amd64|arm64`) > managed download under `<data>/tools/` ([ADR 0007](adr/0007-bundled-ffmpeg.en.md), [ADR 0010](adr/0010-source-built-ffmpeg.en.md), [ADR 0015](adr/0015-two-dir-layout-config-json-and-bounded-logs.en.md)).
-- **Private root CA**: Stored at `<data>/certificates/root-ca.pem` (public cert exported to `<data>/WxMiniVideoRoot.cer`), checking for legacy shared fingerprint `D70CD039051F77C30673B8209FC15EFA650ED52C` ([ADR 0005](adr/0005-local-ca-lifecycle.en.md)). Permissions tighten to current-user ACL / `0600` when supported; **never share portable folders containing `data/certificates/`**.
-- **Bounded logs & history**: `logs/app.log` (rotates to `.prev` at 1 MiB; while the TUI runs, Go standard logs are captured and written here only as sanitized summaries—a dedicated summary for idle HTTP connection anomalies and `Go diagnostic` as the fallback for other Go standard logs), `logs/sniffer.jsonl` (only with `--debug` or `WX_MINI_VIDEO_DEBUG=1`, rotates at 2 MiB), `logs/ffmpeg/<candidate>.log` (keeps last 20), and append-only `<data>/history.jsonl`.
+- **Private root CA & permissions**: Stored at `<data>/certificates/root-ca.pem` (public cert exported to `<data>/WxMiniVideoRoot.cer`), checking for legacy shared fingerprint `D70CD039051F77C30673B8209FC15EFA650ED52C` ([ADR 0005](adr/0005-local-ca-lifecycle.en.md), [ADR 0021](adr/0021-single-user-data-dir-cli-and-config-v2.en.md)). macOS/Linux enforce `0700`/`0600` on app-owned sensitive dirs/files (never following symlinks or recursing into downloads). Windows relies on home-dir isolation, warns when `--data-dir` is outside the user home directory, and keeps dedicated ACL tightening on `certificates/` and `root-ca.pem` (degrading with a warning on non-ACL volumes). **Never share data folders containing `certificates/`**.
+- **Bounded logs & history**: Both `logs/app.log` and `logs/sniffer.jsonl` (enabled via `--debug` or `WX_MINI_VIDEO_DEBUG=1`) rotate atomically at 1 MiB to a single `.prev` (with reparse-point checks and brief Windows sharing-violation retries; while the TUI runs, Go standard logs write sanitized summaries to `app.log`); `logs/ffmpeg/<candidate>.log` keeps the last 20 logs; `<data>/history.jsonl` is append-only.
 
 ## Troubleshooting
 

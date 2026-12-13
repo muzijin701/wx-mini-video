@@ -13,15 +13,19 @@ import (
 
 const (
 	AppLogLimit     int64 = 1 << 20 // 1 MiB
-	SnifferLogLimit int64 = 2 << 20 // 2 MiB
+	SnifferLogLimit int64 = 1 << 20 // 1 MiB
 	MaxFFmpegLogs         = 20
 
 	AppLogFileName     = "app.log"
 	SnifferLogFileName = "sniffer.jsonl"
 )
 
+func isUnsafeLinkInfo(info os.FileInfo) bool {
+	return info == nil || info.Mode()&os.ModeSymlink != 0 || isReparsePoint(info)
+}
+
 // RotatingWriter is a thread-safe append-only file writer that rejects symlinks
-// and atomically rotates oversized logs to a single `.prev` backup.
+// and Windows reparse points, and atomically rotates oversized logs to a single `.prev` backup.
 type RotatingWriter struct {
 	path   string
 	limit  int64
@@ -84,12 +88,23 @@ func (w *RotatingWriter) closeFileLocked() error {
 }
 
 func (w *RotatingWriter) openLocked() error {
-	if err := os.MkdirAll(filepath.Dir(w.path), 0o755); err != nil {
+	logDir := filepath.Dir(w.path)
+	if dirInfo, err := os.Lstat(logDir); err == nil {
+		if isUnsafeLinkInfo(dirInfo) {
+			return fmt.Errorf("refusing symlink or reparse-point log directory: %s", logDir)
+		}
+		if !dirInfo.IsDir() {
+			return fmt.Errorf("log directory path is not a directory: %s", logDir)
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if err := os.MkdirAll(logDir, 0o700); err != nil {
 		return err
 	}
 	if info, err := os.Lstat(w.path); err == nil {
-		if info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("refusing symlink log file: %s", w.path)
+		if isUnsafeLinkInfo(info) {
+			return fmt.Errorf("refusing symlink or reparse-point log file: %s", w.path)
 		}
 		if !info.Mode().IsRegular() {
 			return fmt.Errorf("refusing non-regular log file: %s", w.path)
@@ -133,16 +148,16 @@ func (w *RotatingWriter) rotateLocked() error {
 		}
 		return err
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("refusing to rotate symlink log file: %s", w.path)
+	if isUnsafeLinkInfo(info) {
+		return fmt.Errorf("refusing to rotate symlink or reparse-point log file: %s", w.path)
 	}
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("refusing to rotate non-regular log file: %s", w.path)
 	}
 	prev := w.path + ".prev"
 	if prevInfo, err := os.Lstat(prev); err == nil {
-		if prevInfo.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("refusing symlink log backup: %s", prev)
+		if isUnsafeLinkInfo(prevInfo) {
+			return fmt.Errorf("refusing symlink or reparse-point log backup: %s", prev)
 		}
 		if !prevInfo.Mode().IsRegular() {
 			return fmt.Errorf("refusing non-regular log backup: %s", prev)
@@ -150,7 +165,7 @@ func (w *RotatingWriter) rotateLocked() error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	if err := os.Rename(w.path, prev); err != nil {
+	if err := replaceWithRetry(w.path, prev); err != nil {
 		return err
 	}
 	w.size = 0
@@ -164,7 +179,7 @@ func NewAppLogger(logDir string) (*slog.Logger, *RotatingWriter) {
 	return logger, w
 }
 
-// NewSnifferLogger constructs a JSON slog.Logger writing to `<logDir>/sniffer.jsonl` bounded at 2 MiB.
+// NewSnifferLogger constructs a JSON slog.Logger writing to `<logDir>/sniffer.jsonl` bounded at 1 MiB.
 func NewSnifferLogger(logDir string) (*slog.Logger, *RotatingWriter) {
 	w := NewRotatingWriter(filepath.Join(logDir, SnifferLogFileName), SnifferLogLimit)
 	logger := slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: slog.LevelInfo}))
@@ -196,7 +211,7 @@ func PruneLogDir(dir string, maxFiles int) error {
 		}
 		full := filepath.Join(dir, name)
 		info, err := os.Lstat(full)
-		if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+		if err != nil || isUnsafeLinkInfo(info) || !info.Mode().IsRegular() {
 			continue
 		}
 		logs = append(logs, logEntry{

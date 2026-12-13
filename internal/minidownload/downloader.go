@@ -342,7 +342,7 @@ func (d *Downloader) Download(ctx context.Context, candidate miniprogram.Candida
 		d.Dir = "."
 	}
 	if err := os.MkdirAll(d.Dir, 0o755); err != nil {
-		return "", fmt.Errorf("创建下载根目录 %s 失败: %w", d.Dir, err)
+		return "", fmt.Errorf("下载目录 %s 不可用，请检查磁盘连接或目录权限（原配置已保留，恢复后可直接重试）: %w", d.Dir, err)
 	}
 	// 下载前已知的直播标记先回写：界面可以立即按“直播”更新该候选的展示与分类。
 	if candidate.Live {

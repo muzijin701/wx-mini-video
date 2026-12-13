@@ -24,7 +24,7 @@ env:
 jobs:
   guard:
     name: 前置校验
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       version: ${{ steps.resolve.outputs.version }}
@@ -191,7 +191,7 @@ jobs:
           python3 -B scripts/release/release_tool.py fetch-ffmpeg --root . --platform macos --out-dir "$FFMPEG_DIR"
           echo "WXMV_FFMPEG_DIR=$FFMPEG_DIR" >> "$GITHUB_ENV"
 
-      - name: 构建并完整验证 macOS 通用便携包
+      - name: 构建并完整验证 macOS 通用发布包
         run: |
           python3 -B scripts/build_package.py macos
 
@@ -207,7 +207,7 @@ jobs:
   publish:
     name: 汇总并发布 Release
     needs: [guard, build-windows, build-macos]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
       id-token: write

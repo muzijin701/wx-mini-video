@@ -29,7 +29,7 @@ brew tap muzijin701/tap
 brew install wx-mini-video
 ```
 
-### Manual download (portable)
+### Manual download (unpacked archive)
 
 Download your ZIP from the [Release assets](https://github.com/muzijin701/wx-mini-video/releases/latest) and extract everything into a dedicated folder. Use `SHA256SUMS.txt` from the same page to check your download.
 
@@ -58,18 +58,18 @@ The scripts use the same Release ZIP and stop if the checksum file is missing or
 
 The interface is currently in Chinese.
 
-1. For an installed copy, run `wx-mini-video` (or `wxmv`). For a portable copy, open the extracted `wx-mini-video.exe` or `wx-mini-video.app`.
+1. Run `wx-mini-video` (or `wxmv`), or open the extracted `wx-mini-video.exe` / `wx-mini-video.app`. In a terminal, use `--help`, `--version`, or `--paths` to inspect usage, version, and file locations, or `--data-dir <path>` to use a different data directory for one run.
 2. Follow the first-launch certificate prompts and wait for “代理运行中” (proxy running). Open the Mini Program in desktop WeChat, then select it under “已发现的小程序” (discovered Mini Programs).
 3. Return to WeChat and reopen an image or play the video or audio. Select it in the downloader and click “下载” (Download). Check the source yourself when marked with `?` (unconfirmed).
 4. Click “打开目录” (Open folder) to find your files. Click “退出” (Quit) or press `Ctrl+Q` when finished to restore the system proxy.
 
 ## Data and upgrades
 
-- Installed copies keep settings, certificates, logs, and the default downloads folder under `~/.wx-mini-video/`. Upgrades only replace the program.
-- Portable copies store data in a writable `data/` folder next to the program, with downloads saved to `data/downloads/` by default. Quit the old version and keep your original `data/` when upgrading.
-- From v0.2.1 or earlier, back up your old settings and downloads first. Old YAML, appearance settings, download paths, and root certificates are not migrated. Trust the new certificate when prompted and reapply settings in the new `config.json`.
-- Do not share your data directory: `certificates/` contains a private key.
-- **Uninstall and cleanup**: Quit normally (`Ctrl+Q`) first so the system proxy is restored. Run `scoop uninstall muzijin701/wx-mini-video` or `brew uninstall wx-mini-video` for package-manager installs; remove `%LOCALAPPDATA%\Programs\wx-mini-video` (Windows) or `~/.local/share/wx-mini-video`, `~/.local/bin/wx-mini-video`, and `~/.local/bin/wxmv` (macOS) for script installs; or delete the extracted folder for portable copies. You can also remove the tool's root certificate from Windows `certmgr.msc` or macOS Keychain Access, then delete `~/.wx-mini-video/` if no longer needed.
+- **Unified Data Directory**: All distribution channels (unpacked archives, install scripts, Scoop, Homebrew, and source runs) store settings, certificates, logs, and default downloads under `~/.wx-mini-video/`, overridable per launch with `--data-dir <path>`. Upgrades only replace the program. Only one instance can run per OS user at a time.
+- **Migrating legacy portable `data/`**: The app no longer reads `data/` beside the binary and does not migrate it automatically. If your older copy stored files under `data/`, quit the old version completely, back up both directories if needed, copy `config.json`, `certificates/`, `downloads/`, and `history.jsonl` into `~/.wx-mini-video/`, and verify the new release before deleting the old folder.
+- **Automatic config upgrade**: Valid `version: 1` configs upgrade atomically in place to `version: 2` (`appearance` moves into `ui.appearance`) on first normal startup. Relative `download.dir` paths now anchor to the active data directory; change them to absolute paths before upgrading if you want to keep saving to the previous folder.
+- Do not share your data directory: `certificates/` contains a private key. Deleting `~/.wx-mini-video/` also deletes default downloads inside it—back up media first.
+- **Uninstall and cleanup**: Quit normally (`Ctrl+Q`) first so the system proxy is restored. Run `scoop uninstall muzijin701/wx-mini-video` or `brew uninstall wx-mini-video` for package-manager installs; remove `%LOCALAPPDATA%\Programs\wx-mini-video` (Windows) or `~/.local/share/wx-mini-video`, `~/.local/bin/wx-mini-video`, and `~/.local/bin/wxmv` (macOS) for script installs; or delete the extracted folder for manual downloads. Uninstalling keeps `~/.wx-mini-video/`; to remove all personal data, delete the tool's root certificate from Windows `certmgr.msc` or macOS Keychain Access, back up any downloads, and then delete `~/.wx-mini-video/`.
 
 ## FAQ
 

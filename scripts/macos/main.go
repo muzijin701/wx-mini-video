@@ -103,9 +103,6 @@ func build() error {
 			return err
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(dist, "data"), 0o755); err != nil {
-		return err
-	}
 	if err := prepareBundledFFmpeg(root, dist); err != nil {
 		return err
 	}
@@ -391,13 +388,6 @@ func writePackage(root, path string) (err error) {
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
 	archive := zip.NewWriter(file)
-	// Ship an empty data/ directory so unpacked release archives start in portable mode.
-	dataHeader := &zip.FileHeader{Name: "data/", Method: zip.Store}
-	dataHeader.SetMode(os.ModeDir | 0o755)
-	if _, err := archive.CreateHeader(dataHeader); err != nil {
-		archive.Close()
-		return err
-	}
 	// An allowlist keeps existing downloads, private keys and local files out of builds.
 	entries := []struct {
 		name string

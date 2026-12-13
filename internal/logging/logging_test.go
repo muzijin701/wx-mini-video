@@ -156,3 +156,15 @@ func TestPruneLogDirKeepsNewest(t *testing.T) {
 		t.Fatalf("non-.log file should remain: %v", err)
 	}
 }
+
+func TestUnifiedOneMiBLogLimits(t *testing.T) {
+	if AppLogLimit != 1<<20 {
+		t.Fatalf("AppLogLimit = %d, want 1 MiB", AppLogLimit)
+	}
+	if SnifferLogLimit != 1<<20 {
+		t.Fatalf("SnifferLogLimit = %d, want 1 MiB", SnifferLogLimit)
+	}
+	if MaxFFmpegLogs != 20 {
+		t.Fatalf("MaxFFmpegLogs = %d, want 20", MaxFFmpegLogs)
+	}
+}

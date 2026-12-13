@@ -38,6 +38,8 @@ type downloadMsg struct {
 
 type appearanceSavedMsg struct{ err error }
 
+type openDirMsg struct{ err error }
+
 type logMsg string
 
 type category string
@@ -161,6 +163,10 @@ func Run(runtime *app.Runtime) error {
 		m.logs = append(m.logs, fmt.Sprintf("终端图片能力: %s，像素格 %dx%d（品牌区使用个人图标）", capability.Protocol, capability.CellWidth, capability.CellHeight))
 	} else {
 		m.logs = append(m.logs, "终端图片能力: 不可用（品牌区使用纯文字）")
+	}
+	if runtime.DataDirWarning != "" {
+		m.logs = append(m.logs, runtime.DataDirWarning)
+		m.setNotice(runtime.DataDirWarning, 12*time.Second)
 	}
 	options := []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion(), tea.WithOutput(output)}
 	p := tea.NewProgram(m, options...)
@@ -320,6 +326,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case appearanceSavedMsg:
 		if v.err != nil {
 			m.setNotice("外观已切换，但无法保存偏好：请检查配置文件的写入权限。", 8*time.Second)
+		}
+	case openDirMsg:
+		if v.err != nil {
+			m.addLog("打开下载目录失败: " + v.err.Error())
+			m.setNotice("打开下载目录失败："+v.err.Error(), 10*time.Second)
+		} else {
+			m.addLog("已打开下载目录")
 		}
 	case logMsg:
 		m.addLog(string(v))
